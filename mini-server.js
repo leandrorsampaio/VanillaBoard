@@ -26,6 +26,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { pipeline } = require('node:stream');
 
 const MIME_TYPES = {
     '.html': 'text/html; charset=utf-8',
@@ -133,10 +134,23 @@ function staticMiddleware(rootDir) {
                 res.setHeader('Content-Type', mimeFor(safePath));
                 res.setHeader('Content-Length', stat.size);
                 if (req.method === 'HEAD') return res.end();
-                fs.createReadStream(realPath).on('error', () => res.end()).pipe(res);
+                streamFile(realPath, res);
             });
         });
     };
+}
+
+/**
+ * Sends a file as the rest of the response. `pipeline` closes the file when
+ * the client goes away; ending the response after a failure tells whoever
+ * counts requests (the import gate in server.js) that this one is over.
+ * @param {string} file - Absolute path.
+ * @param {import('http').ServerResponse} res
+ */
+function streamFile(file, res) {
+    pipeline(fs.createReadStream(file), res, (err) => {
+        if (err && !res.writableEnded) res.end();
+    });
 }
 
 /**
@@ -152,6 +166,7 @@ const MAX_BODY_SIZE = 1024 * 1024;
  * uploads rather than JSON, so they need real headroom — but the server still
  * enforces its own, smaller per-file limit before writing anything to disk.
  * This is only the outer guard that keeps a hostile body from filling memory.
+ * A route can ask for another cap: `app.raw(pattern, { maxBytes })`.
  */
 const MAX_RAW_BODY_SIZE = 16 * 1024 * 1024;
 
@@ -165,11 +180,11 @@ const MAX_RAW_BODY_SIZE = 16 * 1024 * 1024;
  * a PNG is not valid UTF-8 and invalid sequences decode to U+FFFD.
  *
  * @param {import('http').IncomingMessage} req
- * @param {{ raw?: boolean }} [opts] - raw: keep the Buffer, use the larger cap.
+ * @param {{ raw?: boolean, maxBytes?: number }} [opts] - raw: keep the Buffer, use the larger cap.
  */
-function parseBody(req, { raw = false } = {}) {
+function parseBody(req, { raw = false, maxBytes = MAX_RAW_BODY_SIZE } = {}) {
     return new Promise((resolve, reject) => {
-        const limit = raw ? MAX_RAW_BODY_SIZE : MAX_BODY_SIZE;
+        const limit = raw ? maxBytes : MAX_BODY_SIZE;
         const chunks = [];
         let totalBytes = 0;
         let oversize = false;
@@ -198,10 +213,10 @@ function parseBody(req, { raw = false } = {}) {
  * limits, stopping as soon as one is passed.
  * @param {Request} request
  * @param {Object} req - The request object the handlers see.
- * @param {boolean} raw
+ * @param {{ raw?: boolean, maxBytes?: number }} [opts]
  */
-async function parseFetchBody(request, req, raw) {
-    const limit = raw ? MAX_RAW_BODY_SIZE : MAX_BODY_SIZE;
+async function parseFetchBody(request, req, { raw = false, maxBytes = MAX_RAW_BODY_SIZE } = {}) {
+    const limit = raw ? maxBytes : MAX_BODY_SIZE;
     const chunks = [];
     let totalBytes = 0;
     if (request.body) {
@@ -281,7 +296,7 @@ function wrapResponse(res) {
                 res.setHeader('Content-Type', mimeFor(absPath));
             }
             res.setHeader('Content-Length', stat.size);
-            fs.createReadStream(absPath).on('error', () => res.end()).pipe(res);
+            streamFile(absPath, res);
         });
         return res;
     };
@@ -468,8 +483,9 @@ function createApp() {
          * the larger MAX_RAW_BODY_SIZE cap. Used for binary uploads, which
          * avoids needing a multipart/form-data parser at all.
          * @param {string} pattern - Same syntax as the route methods.
+         * @param {{ maxBytes?: number }} [opts] - A cap other than MAX_RAW_BODY_SIZE.
          */
-        raw: (p) => (rawPatterns.push(compilePattern(p)), app),
+        raw: (p, { maxBytes } = {}) => (rawPatterns.push({ compiled: compilePattern(p), maxBytes }), app),
 
         use(...args) {
             if (typeof args[0] === 'string') {
@@ -488,11 +504,17 @@ function createApp() {
                 req.params = {};
                 req.body = {};
 
-                const fullUrl = new URL(req.url, 'http://localhost');
+                let fullUrl;
+                try {
+                    // Joined rather than resolved: `//` is a path here, not a host.
+                    fullUrl = new URL('http://localhost' + req.url);
+                } catch {
+                    return res.status(400).json({ error: 'Invalid URL' });
+                }
                 req.pathname = fullUrl.pathname;
                 req.query = Object.fromEntries(fullUrl.searchParams);
 
-                await dispatch(req, res, (raw) => parseBody(req, { raw }));
+                await dispatch(req, res, (opts) => parseBody(req, opts));
             });
             // Signature: listen(port, cb) OR listen(port, host, cb) — matches Express.
             server.listen(port, ...rest);
@@ -530,7 +552,7 @@ function createApp() {
             };
             return new Promise((resolve) => {
                 const res = createFetchResponse(request, assets, resolve);
-                dispatch(req, res, (raw) => parseFetchBody(request, req, raw));
+                dispatch(req, res, (opts) => parseFetchBody(request, req, opts));
             });
         }
     };
@@ -541,13 +563,13 @@ function createApp() {
      * fetch(), which differ only in how the request arrives.
      * @param {Object} req
      * @param {Object} res
-     * @param {(raw: boolean) => Promise<void>} readBody - Fills req.body / req.rawBody.
+     * @param {(opts: {raw: boolean, maxBytes?: number}) => Promise<void>} readBody - Fills req.body / req.rawBody.
      */
     async function dispatch(req, res, readBody) {
         try {
             if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
-                const isRaw = rawPatterns.some(c => matchPattern(c, req.pathname) !== null);
-                await readBody(isRaw);
+                const rawRoute = rawPatterns.find(r => matchPattern(r.compiled, req.pathname) !== null);
+                await readBody({ raw: Boolean(rawRoute), maxBytes: rawRoute?.maxBytes });
             }
 
             let matched = false;

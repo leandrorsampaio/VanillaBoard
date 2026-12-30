@@ -8,7 +8,7 @@
 
 A self-hosted personal kanban tracker. Runs locally as a browser homepage. Vanilla JS + Web Components (Shadow DOM) + Node (built-in `http` module, no Express). **No framework, no build step, no bundler, zero npm dependencies.** Edit a file, refresh the page.
 
-- **Current version:** 2.66.0
+- **Current version:** 2.67.0
 - `lib/` — eight layers lifted out of `server.js`, each a factory taking its dependencies so nothing requires `server.js` back: `storage.js` (where documents live: JSON files by default, or SQLite via built-in `node:sqlite`; chosen in `data/install.json`, switched with `node server.js --migrate-storage <json|sqlite>`; on Cloudflare, a Durable Object), `access.js` (the Cloudflare Access token check), `backup.js` (the whole install as one JSON file and back: `GET`/`POST /api/backup`), `attachments.js` (bytes and paths), `ai-schemas.js` (tool shapes), `ai-prompts.js` (what the model is told; pure), `ai-providers.js` (the only code that knows a wire format), `ai-validators.js` (what comes back, treated as untrusted). See SPEC.md § Module layout. (see [CHANGELOG.md](CHANGELOG.md))
 - **Today's date for this session:** check the user's environment header
 - **Optional Cloudflare target** (`worker.js`, `wrangler.example.jsonc` → your own gitignored `wrangler.jsonc`): the same app in one Durable Object behind Cloudflare Access. Local use never touches it. See SPEC.md § Cloudflare.

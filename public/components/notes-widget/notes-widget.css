@@ -44,6 +44,11 @@ h3 {
     opacity: 1;
 }
 
+.notes__status.--error {
+    color: var(--color-accent-error-strong, #dc2626);
+    opacity: 1;
+}
+
 .notes__textarea {
     box-sizing: border-box;
     width: 100%;

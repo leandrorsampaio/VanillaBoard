@@ -391,6 +391,8 @@ describe('mini-server: app.fetch', () => {
 
     const app = createApp();
     app.raw('/upload');
+    app.raw('/small', { maxBytes: 4 });
+    app.post('/small', (req, res) => res.json({ length: req.rawBody.length }));
     app.use(createApp.static('/nowhere-on-disk'));
     app.post('/echo', (req, res) => res.status(201).set('X-Seen-Ip', req.ip).json({ body: req.body, query: req.query }));
     app.post('/upload', (req, res) => res.json({ length: req.rawBody.length, bytes: [...req.rawBody.subarray(0, 4)], last: req.rawBody[255] }));
@@ -416,6 +418,12 @@ describe('mini-server: app.fetch', () => {
         assert.strictEqual(response.headers.get('x-seen-ip'), '203.0.113.7');
         assert.match(response.headers.get('content-type'), /application\/json/);
         assert.deepStrictEqual(await response.json(), { body: { hello: 'wörld' }, query: { x: '1' } });
+    });
+
+    it('holds a raw route to its own cap', async () => {
+        const post = (body) => call('/small', { method: 'POST', body });
+        assert.strictEqual((await post('1234')).status, 200);
+        assert.strictEqual((await post('12345')).status, 413);
     });
 
     it('hands a raw route its bytes untouched', async () => {

@@ -114,6 +114,14 @@ for (const kind of ['json', 'sqlite', 'durable']) {
             assert.deepStrictEqual(await driver.read('work/notes'), { content: 'second' });
         });
 
+        it('survives many writes of one document in the same millisecond', async () => {
+            const docs = Array.from({ length: 50 }, (_, i) => ({ i, pad: 'x'.repeat(i * 500) }));
+            await Promise.all(docs.map(doc => driver.write('p1/burst', doc)));
+            const saved = await driver.read('p1/burst', null);
+            assert.deepStrictEqual(saved, docs[saved.i]);
+            await driver.remove('p1/burst');
+        });
+
         it('reports whether a document exists', async () => {
             assert.strictEqual(await driver.exists('work/tasks'), true);
             assert.strictEqual(await driver.exists('work/epics'), false);

@@ -1,6 +1,8 @@
 const express = require('./mini-server');
 const fs = require('fs').promises;
 const path = require('path');
+const os = require('os');
+const net = require('net');
 
 const app = express();
 
@@ -294,6 +296,59 @@ function createRateLimiter({ maxRequests, isWriteOperation = false }) {
     };
 }
 
+/**
+ * Names this server answers to besides `localhost`, this machine's own name
+ * and plain IP addresses. Comma-separated; needed behind a proxy or a domain.
+ */
+const ALLOWED_HOSTS = (process.env.ALLOWED_HOSTS || '').split(',')
+    .map(name => name.trim().toLowerCase()).filter(Boolean);
+
+/**
+ * Whether a Host header names this server. There is no login, so a web page
+ * whose domain is re-pointed at 127.0.0.1 ("DNS rebinding") could otherwise
+ * read the whole board, AI key included. Such a page always arrives under its
+ * own domain name, never under an IP address.
+ * @param {string|undefined} header
+ * @returns {boolean}
+ */
+function isAllowedHost(header) {
+    const host = String(header || '').toLowerCase().replace(/:\d+$/, '');
+    const machine = os.hostname().toLowerCase().replace(/\.local$/, '');
+    return net.isIP(host.replace(/^\[|\]$/g, '')) !== 0
+        || ['localhost', machine, `${machine}.local`, ...ALLOWED_HOSTS].includes(host);
+}
+
+/**
+ * Whether a browser says this request was sent by another site's page. The
+ * browser sets both headers and a page cannot change them. Anything that is
+ * not a browser sends neither, and is let through.
+ * @param {Object} req
+ * @returns {boolean}
+ */
+function isFromAnotherSite(req) {
+    const site = req.headers['sec-fetch-site'];
+    if (site) return site !== 'same-origin' && site !== 'none';
+    // Browsers leave Sec-Fetch-Site out on plain http, e.g. over the LAN.
+    const origin = req.headers.origin;
+    if (!origin) return false;
+    try {
+        return new URL(origin).host !== req.headers.host;
+    } catch {
+        return true;   // "null": a sandboxed or local-file page
+    }
+}
+
+app.use((req, res, next) => {
+    // On Cloudflare only the configured hostnames reach the app, behind Access.
+    if (!ON_CLOUDFLARE && !isAllowedHost(req.headers.host)) {
+        return res.status(403).json({ error: 'This address is not allowed. Add it to ALLOWED_HOSTS to use it.' });
+    }
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && isFromAnotherSite(req)) {
+        return res.status(403).json({ error: 'Requests from another site are not allowed' });
+    }
+    next();
+});
+
 // Create rate limiters for different operation types
 const readLimiter = createRateLimiter({ maxRequests: RATE_LIMIT.MAX_REQUESTS });
 const writeLimiter = createRateLimiter({ maxRequests: RATE_LIMIT.MAX_WRITES, isWriteOperation: true });
@@ -308,8 +363,8 @@ app.use('/api/', readLimiter);
  * nothing else may run while it does: it waits for the requests already in
  * flight, and any that arrive meanwhile get a 503 rather than a place in a
  * queue — a queued write from another open tab would land stale data on top
- * of the import. Requests are counted, not document locks taken, because most
- * routes take no lock at all. A request counts until its response ends.
+ * of the import. Requests are counted, not document locks taken, because routes
+ * that only read take no lock at all. A request counts until its response ends.
  */
 const importGate = { importing: false, active: 0, onDrained: null };
 
@@ -544,17 +599,33 @@ function withDocLock(key, fn) {
 }
 
 /**
+ * Runs `fn` holding the locks of several documents. Always taken in the same
+ * (alphabetical) order, so two routes that need the same pair can never each
+ * hold one and wait for the other. For the same reason a handler that already
+ * holds a lock must not take another: name every document up front.
+ *
+ * @param {string[]} keys
+ * @param {() => Promise<T>} fn
+ * @returns {Promise<T>}
+ * @template T
+ */
+function withDocLocks(keys, fn) {
+    return [...new Set(keys)].sort()
+        .reduceRight((run, key) => () => withDocLock(key, run), fn)();
+}
+
+/**
  * Wraps a route handler so its whole read-modify-write cycle holds the lock
- * for one of the profile's stores.
+ * for every one of the profile's stores it writes.
  *
  * Applied at the route rather than inside each handler: the body stays exactly
  * as it was, which is what makes retrofitting this to existing routes safe.
  *
- * @param {(docs: Object) => string} pick - Chooses the document key from req.profileDocs.
+ * @param {...(docs: Object) => string} picks - Choose the document keys from req.profileDocs.
  * @returns {(handler: Function) => Function}
  */
-const locked = (pick) => (handler) => async (req, res) =>
-    withDocLock(pick(req.profileDocs), () => handler(req, res));
+const locked = (...picks) => (handler) => async (req, res) =>
+    withDocLocks(picks.map(pick => pick(req.profileDocs)), () => handler(req, res));
 
 /** Serialises a route against every other writer of the tasks document. */
 const lockTasks = locked(f => f.tasks);
@@ -567,6 +638,45 @@ const lockConversation = locked(f => f.aiConversation);
 
 /** Serialises a route against every other writer of the ai-memory document. */
 const lockMemory = locked(f => f.aiMemory);
+
+const lockReports = locked(f => f.reports);
+const lockEpics = locked(f => f.epics);
+const lockCategories = locked(f => f.categories);
+const lockStaged = locked(f => f.aiStaged);
+const lockSkills = locked(f => f.aiSkills);
+
+/** For routes that move tasks between the board and the archive. */
+const lockTasksAndArchive = locked(f => f.tasks, f => f.archived);
+
+/** For routes that apply proposals to the board. */
+const lockProposalsAndTasks = locked(f => f.aiProposals, f => f.tasks, f => f.archived);
+
+/** For routes that find a task in whichever store holds it. */
+const lockAnyTask = locked(f => f.tasks, f => f.archived, f => f.aiStaged);
+
+/** Serialises a route against every other writer of the profiles document. */
+const lockProfiles = (handler) => async (req, res) =>
+    withDocLock(PROFILES_DOC, () => handler(req, res));
+
+/** Serialises a route against every other writer of the AI configuration. */
+const lockAiConfig = (handler) => async (req, res) =>
+    withDocLock(AI_CONFIG_DOC, () => handler(req, res));
+
+/**
+ * For routes that change a profile's columns. resolveProfile read the profile
+ * before the lock was held, so it is read again under it: otherwise two quick
+ * column edits both start from the same columns and one is lost.
+ * @param {Function} handler
+ * @param {...(docs: Object) => string} picks - Profile documents it also writes.
+ */
+const lockColumns = (handler, ...picks) => async (req, res) =>
+    withDocLocks([PROFILES_DOC, ...picks.map(pick => pick(req.profileDocs))], async () => {
+        const profiles = await readDoc(PROFILES_DOC, []);
+        const profile = profiles.find(p => p.alias === req.params.profile);
+        if (!profile) return res.status(404).json({ error: 'Profile not found' });
+        req.profile = profile;
+        return handler(req, res);
+    });
 
 function generateId() {
     return Date.now().toString(36) + Math.random().toString(36).substring(2, 11);
@@ -928,6 +1038,15 @@ function validateProfileInput(data, { requireAll = false } = {}) {
 }
 
 /**
+ * Whether two aliases would share storage. Compared without case: "myWork" and
+ * "mywork" are one folder on macOS and Windows.
+ * @param {string} a
+ * @param {string} b
+ * @returns {boolean}
+ */
+const isSameAlias = (a, b) => a.toLowerCase() === b.toLowerCase();
+
+/**
  * Checks a new profile against the rules and the profiles that already exist.
  * Shared by POST /api/profiles and the installer.
  * @param {Array<Object>} profiles - The existing profiles
@@ -952,8 +1071,9 @@ function checkNewProfile(profiles, data) {
     }
 
     // Check uniqueness
-    if (profiles.find(p => p.alias === alias)) {
-        return { error: `A profile with alias "${alias}" already exists` };
+    const aliasTaken = profiles.find(p => isSameAlias(p.alias, alias));
+    if (aliasTaken) {
+        return { error: `A profile with alias "${aliasTaken.alias}" already exists` };
     }
     if (profiles.find(p => p.color === color)) {
         const colorName = EPIC_COLORS_SERVER.find(c => c.hex === color)?.name || color;
@@ -994,6 +1114,58 @@ async function createProfile(profiles, { name, color, letters, alias }, { isDefa
 }
 
 /**
+ * Brings a profile's columns up to the current shape, in place: default
+ * columns if it has none, fields added since, and the backlog column.
+ * @param {Object} profile
+ * @returns {boolean} Whether anything changed and needs writing.
+ */
+function migrateProfileColumns(profile) {
+    // Auto-migrate: add default columns if the profile has none;
+    // also backfill isBacklog field on existing columns and ensure a backlog column exists
+    let profileModified = false;
+    if (!profile.columns || profile.columns.length === 0) {
+        profile.columns = structuredClone(DEFAULT_COLUMNS);
+        profileModified = true;
+    } else {
+        for (const col of profile.columns) {
+            if (col.isBacklog === undefined) {
+                col.isBacklog = false;
+                profileModified = true;
+            }
+        }
+        // Backfill `celebrate` once: the last board column (highest order,
+        // excluding the backlog) opts in, everything else opts out. This is
+        // a one-time default, NOT a rule — once the field exists it is the
+        // user's choice, so adding or reordering columns later must never
+        // move the flag.
+        if (profile.columns.some(col => col.celebrate === undefined)) {
+            const lastBoardCol = profile.columns
+                .filter(col => !col.isBacklog)
+                .sort((a, b) => a.order - b.order)
+                .pop();
+            for (const col of profile.columns) {
+                if (col.celebrate === undefined) {
+                    col.celebrate = lastBoardCol ? col.id === lastBoardCol.id : false;
+                }
+            }
+            profileModified = true;
+        }
+        // Ensure a backlog column exists for existing profiles
+        if (!profile.columns.some(c => c.isBacklog)) {
+            profile.columns.push({
+                id: 'backlog',
+                name: 'Backlog',
+                order: profile.columns.length,
+                hasArchive: false,
+                isBacklog: true
+            });
+            profileModified = true;
+        }
+    }
+    return profileModified;
+}
+
+/**
  * Middleware that resolves a profile alias from :profile param.
  * Attaches req.profileDocs, req.profile, and req.columns (sorted by order).
  * Auto-migrates: adds default columns if the profile has none.
@@ -1006,59 +1178,21 @@ async function resolveProfile(req, res, next) {
     }
 
     try {
-        const profiles = await readDoc(PROFILES_DOC, []);
-        const profileIndex = profiles.findIndex(p => p.alias === alias);
+        let profile = (await readDoc(PROFILES_DOC, [])).find(p => p.alias === alias);
 
-        if (profileIndex === -1) {
+        // A migration is written under the lock, from a fresh read: a page load
+        // is many requests at once, and they would all find it missing.
+        if (profile && migrateProfileColumns(profile)) {
+            profile = await withDocLock(PROFILES_DOC, async () => {
+                const profiles = await readDoc(PROFILES_DOC, []);
+                const fresh = profiles.find(p => p.alias === alias);
+                if (fresh && migrateProfileColumns(fresh)) await writeDoc(PROFILES_DOC, profiles);
+                return fresh;
+            });
+        }
+
+        if (!profile) {
             return res.status(404).json({ error: 'Profile not found' });
-        }
-
-        const profile = profiles[profileIndex];
-
-        // Auto-migrate: add default columns if the profile has none;
-        // also backfill isBacklog field on existing columns and ensure a backlog column exists
-        let profileModified = false;
-        if (!profile.columns || profile.columns.length === 0) {
-            profile.columns = DEFAULT_COLUMNS;
-            profileModified = true;
-        } else {
-            for (const col of profile.columns) {
-                if (col.isBacklog === undefined) {
-                    col.isBacklog = false;
-                    profileModified = true;
-                }
-            }
-            // Backfill `celebrate` once: the last board column (highest order,
-            // excluding the backlog) opts in, everything else opts out. This is
-            // a one-time default, NOT a rule — once the field exists it is the
-            // user's choice, so adding or reordering columns later must never
-            // move the flag.
-            if (profile.columns.some(col => col.celebrate === undefined)) {
-                const lastBoardCol = profile.columns
-                    .filter(col => !col.isBacklog)
-                    .sort((a, b) => a.order - b.order)
-                    .pop();
-                for (const col of profile.columns) {
-                    if (col.celebrate === undefined) {
-                        col.celebrate = lastBoardCol ? col.id === lastBoardCol.id : false;
-                    }
-                }
-                profileModified = true;
-            }
-            // Ensure a backlog column exists for existing profiles
-            if (!profile.columns.some(c => c.isBacklog)) {
-                profile.columns.push({
-                    id: 'backlog',
-                    name: 'Backlog',
-                    order: profile.columns.length,
-                    hasArchive: false,
-                    isBacklog: true
-                });
-                profileModified = true;
-            }
-        }
-        if (profileModified) {
-            await writeDoc(PROFILES_DOC, profiles);
         }
 
         // Storage keys of this profile's documents.
@@ -1071,7 +1205,10 @@ async function resolveProfile(req, res, next) {
 
         // Auto-create the categories document with defaults if missing (migration for existing profiles)
         if (!(await storage.exists(req.profileDocs.categories))) {
-            await writeDoc(req.profileDocs.categories, DEFAULT_CATEGORIES);
+            await withDocLock(req.profileDocs.categories, async () => {
+                if (await storage.exists(req.profileDocs.categories)) return;
+                await writeDoc(req.profileDocs.categories, DEFAULT_CATEGORIES);
+            });
         }
 
         next();
@@ -1101,7 +1238,7 @@ function normalizeProfileDefaults(profiles) {
 }
 
 // GET all profiles
-app.get('/api/profiles', async (req, res) => {
+app.get('/api/profiles', lockProfiles(async (req, res) => {
     try {
         const profiles = await readDoc(PROFILES_DOC, []);
         if (normalizeProfileDefaults(profiles)) {
@@ -1111,7 +1248,7 @@ app.get('/api/profiles', async (req, res) => {
     } catch (error) {
         res.status(500).json({ error: 'Failed to read profiles' });
     }
-});
+}));
 
 // GET default profile
 app.get('/api/profiles/default', async (req, res) => {
@@ -1129,7 +1266,7 @@ app.get('/api/profiles/default', async (req, res) => {
 });
 
 // POST create new profile
-app.post('/api/profiles', writeLimiter, async (req, res) => {
+app.post('/api/profiles', writeLimiter, lockProfiles(async (req, res) => {
     try {
         const profiles = await readDoc(PROFILES_DOC, []);
         const check = checkNewProfile(profiles, req.body);
@@ -1142,10 +1279,10 @@ app.post('/api/profiles', writeLimiter, async (req, res) => {
         console.error('Error creating profile:', error);
         res.status(500).json({ error: 'Failed to create profile' });
     }
-});
+}));
 
 // PUT update profile
-app.put('/api/profiles/:id', writeLimiter, async (req, res) => {
+app.put('/api/profiles/:id', writeLimiter, lockProfiles(async (req, res) => {
     try {
         const profiles = await readDoc(PROFILES_DOC, []);
         const profileIndex = profiles.findIndex(p => p.id === req.params.id);
@@ -1160,48 +1297,45 @@ app.put('/api/profiles/:id', writeLimiter, async (req, res) => {
         }
 
         const { name, color, letters, isDefault } = req.body;
-        const oldAlias = profiles[profileIndex].alias;
+        const profile = profiles[profileIndex];
+        const others = profiles.filter(p => p !== profile);
+        const oldAlias = profile.alias;
+        const newAlias = name === undefined ? oldAlias : toCamelCase(name.trim());
 
-        // Handle isDefault toggle — only one profile can be default
+        // Every check comes before the first change: a rename moves the
+        // profile's documents, and one refused after that would leave them
+        // under a name no profile has.
+        if (!newAlias) {
+            return res.status(400).json({ error: 'Profile name must contain at least one alphanumeric character' });
+        }
+        const aliasTaken = newAlias !== oldAlias && others.find(p => isSameAlias(p.alias, newAlias));
+        if (aliasTaken) {
+            return res.status(400).json({ error: `A profile with alias "${aliasTaken.alias}" already exists` });
+        }
+        const colorTaken = color !== undefined && others.find(p => p.color === color);
+        if (colorTaken) {
+            const colorName = EPIC_COLORS_SERVER.find(c => c.hex === color)?.name || color;
+            return res.status(400).json({ error: `Color "${colorName}" is already used by profile "${colorTaken.name}"` });
+        }
+        const lettersTaken = letters !== undefined && others.find(p => p.letters === letters.toUpperCase());
+        if (lettersTaken) {
+            return res.status(400).json({ error: `Letters "${letters.toUpperCase()}" are already used by profile "${lettersTaken.name}"` });
+        }
+
+        // Only one profile can be default
         if (isDefault === true) {
-            profiles.forEach(p => { p.isDefault = false; });
-            profiles[profileIndex].isDefault = true;
+            others.forEach(p => { p.isDefault = false; });
+            profile.isDefault = true;
         }
+        if (color !== undefined) profile.color = color;
+        if (letters !== undefined) profile.letters = letters.toUpperCase();
+        if (name !== undefined) profile.name = name.trim();
 
-        if (name !== undefined) {
-            const newAlias = toCamelCase(name.trim());
-            if (!newAlias) {
-                return res.status(400).json({ error: 'Profile name must contain at least one alphanumeric character' });
-            }
-            // Check alias uniqueness (excluding self)
-            if (newAlias !== oldAlias && profiles.find(p => p.alias === newAlias)) {
-                return res.status(400).json({ error: `A profile with alias "${newAlias}" already exists` });
-            }
-            profiles[profileIndex].name = name.trim();
-            profiles[profileIndex].alias = newAlias;
-
-            // Re-key the profile's documents and attachments if the alias changed
-            if (newAlias !== oldAlias) {
-                await storage.renameProfile(oldAlias, newAlias);
-                await renameProfileAttachments(oldAlias, newAlias);
-            }
-        }
-
-        if (color !== undefined) {
-            const colorTaken = profiles.find(p => p.color === color && p.id !== req.params.id);
-            if (colorTaken) {
-                const colorName = EPIC_COLORS_SERVER.find(c => c.hex === color)?.name || color;
-                return res.status(400).json({ error: `Color "${colorName}" is already used by profile "${colorTaken.name}"` });
-            }
-            profiles[profileIndex].color = color;
-        }
-
-        if (letters !== undefined) {
-            const lettersTaken = profiles.find(p => p.letters === letters.toUpperCase() && p.id !== req.params.id);
-            if (lettersTaken) {
-                return res.status(400).json({ error: `Letters "${letters.toUpperCase()}" are already used by profile "${lettersTaken.name}"` });
-            }
-            profiles[profileIndex].letters = letters.toUpperCase();
+        // Re-key the profile's documents and attachments if the alias changed
+        if (newAlias !== oldAlias) {
+            profile.alias = newAlias;
+            await storage.renameProfile(oldAlias, newAlias);
+            await renameProfileAttachments(oldAlias, newAlias);
         }
 
         await writeDoc(PROFILES_DOC, profiles);
@@ -1210,10 +1344,10 @@ app.put('/api/profiles/:id', writeLimiter, async (req, res) => {
         console.error('Error updating profile:', error);
         res.status(500).json({ error: 'Failed to update profile' });
     }
-});
+}));
 
 // DELETE profile
-app.delete('/api/profiles/:id', writeLimiter, async (req, res) => {
+app.delete('/api/profiles/:id', writeLimiter, lockProfiles(async (req, res) => {
     try {
         const profiles = await readDoc(PROFILES_DOC, []);
         const profileIndex = profiles.findIndex(p => p.id === req.params.id);
@@ -1252,7 +1386,7 @@ app.delete('/api/profiles/:id', writeLimiter, async (req, res) => {
         console.error('Error deleting profile:', error);
         res.status(500).json({ error: 'Failed to delete profile' });
     }
-});
+}));
 
 // ===========================================
 // First-run install
@@ -1358,9 +1492,11 @@ function waitForOtherRequests() {
     });
 }
 
-// An import is a whole install — far past the 1 MiB JSON cap — so it arrives
-// as raw bytes under the 16 MiB one and is parsed here.
-app.raw('/api/backup');
+// An import is a whole install, so it arrives as raw bytes under its own cap
+// and is parsed here. The cap is generous: every report keeps a snapshot of the
+// board, and an export that cannot be imported again is not a backup. Lower on
+// Cloudflare, where the whole app has 128 MB of memory.
+app.raw('/api/backup', { maxBytes: (ON_CLOUDFLARE ? 32 : 256) * 1024 * 1024 });
 
 // GET backup — every document the install owns, the AI key included
 app.get('/api/backup', async (req, res) => {
@@ -1399,6 +1535,15 @@ app.post('/api/backup', writeLimiter, async (req, res) => {
             await waitForOtherRequests();
         } catch (error) {
             return res.status(503).json({ error: error.message });
+        }
+        // "mywork" here and "myWork" in the backup are one folder on macOS and
+        // Windows: replacing one with the other would delete what it wrote.
+        const current = (await readDoc(PROFILES_DOC, [])).map(p => p.alias);
+        for (const alias of check.aliases) {
+            const clash = current.find(c => c !== alias && isSameAlias(c, alias));
+            if (clash) {
+                return res.status(400).json({ error: `The backup's profile "${alias}" and "${clash}" here differ only in capital letters. Rename the one here first.` });
+            }
         }
         try {
             res.json(await backup.importBundle(storage, bundle));
@@ -1585,7 +1730,7 @@ function requireAttachmentStore(req, res, next) {
 }
 
 // POST upload an attachment (raw body; name in X-Attachment-Name, type in Content-Type)
-app.post('/api/:profile/tasks/:id/attachments', requireAttachmentStore, resolveProfile, writeLimiter, lockTasks(async (req, res) => {
+app.post('/api/:profile/tasks/:id/attachments', requireAttachmentStore, resolveProfile, writeLimiter, lockAnyTask(async (req, res) => {
     try {
         const bytes = req.rawBody;
         if (!bytes || bytes.length === 0) {
@@ -1630,12 +1775,13 @@ app.post('/api/:profile/tasks/:id/attachments', requireAttachmentStore, resolveP
         };
 
         const destPath = attachmentFilePath(alias, taskId, attachment);
+        if (!destPath) return res.status(400).json({ error: 'This task cannot hold attachments' });
         await fs.mkdir(attachmentsDir(alias, taskId), { recursive: true });
 
         // Same write-then-rename dance as the JSON storage driver: a killed process
         // leaves a .tmp behind, never a half-written attachment the metadata
         // already claims is complete. 0600 matches the app's other private data.
-        const tmpPath = `${destPath}.${process.pid}.${Date.now()}.tmp`;
+        const tmpPath = `${destPath}.${process.pid}.tmp`;   // the id in destPath is already unique
         await fs.writeFile(tmpPath, bytes, { mode: 0o600 });
         try {
             await fs.rename(tmpPath, destPath);
@@ -1698,7 +1844,7 @@ app.get('/api/:profile/tasks/:id/attachments/:attachmentId', requireAttachmentSt
 });
 
 // DELETE an attachment
-app.delete('/api/:profile/tasks/:id/attachments/:attachmentId', requireAttachmentStore, resolveProfile, writeLimiter, lockTasks(async (req, res) => {
+app.delete('/api/:profile/tasks/:id/attachments/:attachmentId', requireAttachmentStore, resolveProfile, writeLimiter, lockAnyTask(async (req, res) => {
     try {
         const alias = req.params.profile;
         const taskId = req.params.id;
@@ -1857,69 +2003,71 @@ app.post('/api/:profile/tasks/:id/classify', resolveProfile, aiLimiter, async (r
             return res.status(200).json({ classified: false, reason: 'Model returned no classification', task });
         }
 
-        // Re-read after the provider call, which takes seconds. The array read
-        // before it is now stale: anything the user did meanwhile — capturing
-        // another note, or hitting Undo on this one — is already on disk, and
-        // writing the old array back would silently revert it.
-        const freshTasks = await readDoc(req.profileDocs.tasks, []);
-        const freshIndex = freshTasks.findIndex(t => t.id === req.params.id);
-        if (freshIndex === -1) {
-            // Undone or deleted while the model was thinking. Filing it again
-            // would resurrect a task the user deliberately removed.
-            return res.status(200).json({ classified: false, reason: 'Task no longer exists', task: null });
-        }
-        tasks.length = 0;
-        tasks.push(...freshTasks);
-        task = tasks[freshIndex];
-
-        // Everything below is advisory input from a model — validate each field
-        // against what this profile actually has before writing any of it.
-        const validEpicIds = new Set(epics.map(e => e.id));
-        const validCategoryIds = new Set(categories.map(c => c.id));
-        const validColumnIds = new Set(req.columns.filter(c => !c.hasArchive).map(c => c.id));
-
-        if (typeof toolInput.title === 'string') {
-            const cleaned = toolInput.title.trim().slice(0, VALIDATION.TITLE_MAX_LENGTH);
-            // Keep the original wording in the description when the title is
-            // rewritten — the user's own phrasing is the record of what was said.
-            if (cleaned && cleaned !== task.title) {
-                if (!task.description) task.description = task.title;
-                task.title = cleaned;
+        await withDocLock(req.profileDocs.tasks, async () => {
+            // Re-read after the provider call, which takes seconds. The array read
+            // before it is now stale: anything the user did meanwhile — capturing
+            // another note, or hitting Undo on this one — is already on disk, and
+            // writing the old array back would silently revert it.
+            const freshTasks = await readDoc(req.profileDocs.tasks, []);
+            const freshIndex = freshTasks.findIndex(t => t.id === req.params.id);
+            if (freshIndex === -1) {
+                // Undone or deleted while the model was thinking. Filing it again
+                // would resurrect a task the user deliberately removed.
+                return res.status(200).json({ classified: false, reason: 'Task no longer exists', task: null });
             }
-        }
-        if (typeof toolInput.epicId === 'string' && validEpicIds.has(toolInput.epicId)) {
-            task.epicId = toolInput.epicId;
-        }
-        if (validCategoryIds.has(Number(toolInput.category))) {
-            task.category = Number(toolInput.category);
-        }
-        if (typeof toolInput.priority === 'boolean') {
-            task.priority = toolInput.priority;
-        }
-        if (STORY_POINTS.includes(Number(toolInput.points))) {
-            task.points = Number(toolInput.points);
-        }
-        if (typeof toolInput.columnId === 'string' && validColumnIds.has(toolInput.columnId)
-            && toolInput.columnId !== task.status) {
-            const from = req.columns.find(c => c.id === task.status);
-            const to   = req.columns.find(c => c.id === toolInput.columnId);
-            for (const t of tasks) {
-                if (t.id !== task.id && t.status === toolInput.columnId) t.position += 1;
-            }
-            task.status = toolInput.columnId;
-            task.position = 0;
-            task.log.push({
-                date: new Date().toISOString().split('T')[0],
-                action: `Filed into '${to.name}'${from ? ` from '${from.name}'` : ''}`
-            });
-        }
-        if (typeof toolInput.deadline === 'string' && !isNaN(Date.parse(toolInput.deadline))) {
-            task.deadline = new Date(toolInput.deadline).toISOString();
-        }
+            tasks.length = 0;
+            tasks.push(...freshTasks);
+            task = tasks[freshIndex];
 
-        task.needsFiling = false;
-        await writeDoc(req.profileDocs.tasks, tasks);
-        res.json({ classified: true, task });
+            // Everything below is advisory input from a model — validate each field
+            // against what this profile actually has before writing any of it.
+            const validEpicIds = new Set(epics.map(e => e.id));
+            const validCategoryIds = new Set(categories.map(c => c.id));
+            const validColumnIds = new Set(req.columns.filter(c => !c.hasArchive).map(c => c.id));
+
+            if (typeof toolInput.title === 'string') {
+                const cleaned = toolInput.title.trim().slice(0, VALIDATION.TITLE_MAX_LENGTH);
+                // Keep the original wording in the description when the title is
+                // rewritten — the user's own phrasing is the record of what was said.
+                if (cleaned && cleaned !== task.title) {
+                    if (!task.description) task.description = task.title;
+                    task.title = cleaned;
+                }
+            }
+            if (typeof toolInput.epicId === 'string' && validEpicIds.has(toolInput.epicId)) {
+                task.epicId = toolInput.epicId;
+            }
+            if (validCategoryIds.has(Number(toolInput.category))) {
+                task.category = Number(toolInput.category);
+            }
+            if (typeof toolInput.priority === 'boolean') {
+                task.priority = toolInput.priority;
+            }
+            if (STORY_POINTS.includes(Number(toolInput.points))) {
+                task.points = Number(toolInput.points);
+            }
+            if (typeof toolInput.columnId === 'string' && validColumnIds.has(toolInput.columnId)
+                && toolInput.columnId !== task.status) {
+                const from = req.columns.find(c => c.id === task.status);
+                const to   = req.columns.find(c => c.id === toolInput.columnId);
+                for (const t of tasks) {
+                    if (t.id !== task.id && t.status === toolInput.columnId) t.position += 1;
+                }
+                task.status = toolInput.columnId;
+                task.position = 0;
+                task.log.push({
+                    date: new Date().toISOString().split('T')[0],
+                    action: `Filed into '${to.name}'${from ? ` from '${from.name}'` : ''}`
+                });
+            }
+            if (typeof toolInput.deadline === 'string' && !isNaN(Date.parse(toolInput.deadline))) {
+                task.deadline = new Date(toolInput.deadline).toISOString();
+            }
+
+            task.needsFiling = false;
+            await writeDoc(req.profileDocs.tasks, tasks);
+            res.json({ classified: true, task });
+        });
     } catch (error) {
         console.error('Classification failed:', error);
         res.status(500).json({ error: 'Failed to classify task' });
@@ -2045,7 +2193,7 @@ function taskLastActivityAt(task) {
 /** Default reporting window when there is no previous report to measure from. */
 const DEFAULT_REPORT_PERIOD_DAYS = 7;
 
-app.post('/api/:profile/reports/generate', resolveProfile, writeLimiter, async (req, res) => {
+app.post('/api/:profile/reports/generate', resolveProfile, writeLimiter, lockReports(async (req, res) => {
     try {
         const tasks = await readDoc(req.profileDocs.tasks, []);
         const reports = await readDoc(req.profileDocs.reports, []);
@@ -2176,10 +2324,10 @@ app.post('/api/:profile/reports/generate', resolveProfile, writeLimiter, async (
         console.error('Report generation error:', error);
         res.status(500).json({ error: 'Failed to generate report' });
     }
-});
+}));
 
 // POST archive tasks from a specific column (no report generation)
-app.post('/api/:profile/tasks/archive', resolveProfile, writeLimiter, lockTasks(async (req, res) => {
+app.post('/api/:profile/tasks/archive', resolveProfile, writeLimiter, lockTasksAndArchive(async (req, res) => {
     try {
         const tasks = await readDoc(req.profileDocs.tasks, []);
         const archivedTasks = await readDoc(req.profileDocs.archived, []);
@@ -2282,7 +2430,7 @@ app.get('/api/:profile/export', resolveProfile, async (req, res) => {
 });
 
 // POST restore archived task to the first column
-app.post('/api/:profile/archived/:id/restore', resolveProfile, writeLimiter, async (req, res) => {
+app.post('/api/:profile/archived/:id/restore', resolveProfile, writeLimiter, lockTasksAndArchive(async (req, res) => {
     try {
         const taskId = req.params.id;
 
@@ -2332,7 +2480,7 @@ app.post('/api/:profile/archived/:id/restore', resolveProfile, writeLimiter, asy
         console.error('Restore error:', error);
         res.status(500).json({ error: 'Failed to restore task' });
     }
-});
+}));
 
 /**
  * POST write (or rewrite) a report's AI summary.
@@ -2422,15 +2570,17 @@ app.post('/api/:profile/reports/:id/summarise', resolveProfile, aiLimiter, async
         // Same re-read as classify: the reports array was read before a
         // provider call that takes seconds, so writing it back wholesale would
         // revert any report generated or deleted meanwhile.
-        const freshReports = await readDoc(req.profileDocs.reports, []);
-        const freshIndex = freshReports.findIndex(r => r.id === req.params.id);
-        if (freshIndex === -1) {
-            return res.json({ summarised: false, reason: 'Report was deleted while summarising' });
-        }
-        freshReports[freshIndex].summary = report.summary;
+        await withDocLock(req.profileDocs.reports, async () => {
+            const freshReports = await readDoc(req.profileDocs.reports, []);
+            const freshIndex = freshReports.findIndex(r => r.id === req.params.id);
+            if (freshIndex === -1) {
+                return res.json({ summarised: false, reason: 'Report was deleted while summarising' });
+            }
+            freshReports[freshIndex].summary = report.summary;
 
-        await writeDoc(req.profileDocs.reports, freshReports);
-        res.json({ summarised: true, report: freshReports[freshIndex] });
+            await writeDoc(req.profileDocs.reports, freshReports);
+            res.json({ summarised: true, report: freshReports[freshIndex] });
+        });
     } catch (error) {
         console.error('Report summary failed:', error);
         res.status(500).json({ error: 'Failed to summarise report' });
@@ -2464,7 +2614,7 @@ app.get('/api/:profile/reports/:id', resolveProfile, async (req, res) => {
 });
 
 // PUT update report title
-app.put('/api/:profile/reports/:id', resolveProfile, writeLimiter, async (req, res) => {
+app.put('/api/:profile/reports/:id', resolveProfile, writeLimiter, lockReports(async (req, res) => {
     try {
         const { title } = req.body;
 
@@ -2494,10 +2644,10 @@ app.put('/api/:profile/reports/:id', resolveProfile, writeLimiter, async (req, r
     } catch (error) {
         res.status(500).json({ error: 'Failed to update report' });
     }
-});
+}));
 
 // DELETE report
-app.delete('/api/:profile/reports/:id', resolveProfile, writeLimiter, async (req, res) => {
+app.delete('/api/:profile/reports/:id', resolveProfile, writeLimiter, lockReports(async (req, res) => {
     try {
         const reports = await readDoc(req.profileDocs.reports, []);
         const reportIndex = reports.findIndex(r => r.id === req.params.id);
@@ -2512,7 +2662,7 @@ app.delete('/api/:profile/reports/:id', resolveProfile, writeLimiter, async (req
     } catch (error) {
         res.status(500).json({ error: 'Failed to delete report' });
     }
-});
+}));
 
 // GET notes
 app.get('/api/:profile/notes', resolveProfile, async (req, res) => {
@@ -2589,7 +2739,7 @@ function applyEpicContext(epic, data) {
 }
 
 // POST create new epic
-app.post('/api/:profile/epics', resolveProfile, writeLimiter, async (req, res) => {
+app.post('/api/:profile/epics', resolveProfile, writeLimiter, lockEpics(async (req, res) => {
     try {
         const epics = await readDoc(req.profileDocs.epics, []);
 
@@ -2649,10 +2799,10 @@ app.post('/api/:profile/epics', resolveProfile, writeLimiter, async (req, res) =
     } catch (error) {
         res.status(500).json({ error: 'Failed to create epic' });
     }
-});
+}));
 
 // PUT update epic
-app.put('/api/:profile/epics/:id', resolveProfile, writeLimiter, async (req, res) => {
+app.put('/api/:profile/epics/:id', resolveProfile, writeLimiter, lockEpics(async (req, res) => {
     try {
         const epics = await readDoc(req.profileDocs.epics, []);
         const epicIndex = epics.findIndex(e => e.id === req.params.id);
@@ -2701,10 +2851,10 @@ app.put('/api/:profile/epics/:id', resolveProfile, writeLimiter, async (req, res
     } catch (error) {
         res.status(500).json({ error: 'Failed to update epic' });
     }
-});
+}));
 
 // DELETE epic (removes epicId from all tasks that have it)
-app.delete('/api/:profile/epics/:id', resolveProfile, writeLimiter, async (req, res) => {
+app.delete('/api/:profile/epics/:id', resolveProfile, writeLimiter, locked(f => f.epics, f => f.tasks, f => f.archived)(async (req, res) => {
     try {
         const epics = await readDoc(req.profileDocs.epics, []);
         const epicIndex = epics.findIndex(e => e.id === req.params.id);
@@ -2747,7 +2897,7 @@ app.delete('/api/:profile/epics/:id', resolveProfile, writeLimiter, async (req, 
     } catch (error) {
         res.status(500).json({ error: 'Failed to delete epic' });
     }
-});
+}));
 
 // ===========================================
 // Column API Routes
@@ -2759,7 +2909,7 @@ app.get('/api/:profile/columns', resolveProfile, async (req, res) => {
 });
 
 // POST create new column
-app.post('/api/:profile/columns', resolveProfile, writeLimiter, async (req, res) => {
+app.post('/api/:profile/columns', resolveProfile, writeLimiter, lockColumns(async (req, res) => {
     try {
         const columns = req.profile.columns;
 
@@ -2803,10 +2953,10 @@ app.post('/api/:profile/columns', resolveProfile, writeLimiter, async (req, res)
     } catch (error) {
         res.status(500).json({ error: 'Failed to create column' });
     }
-});
+}));
 
 // PUT update a single column (rename / toggle hasArchive / toggle celebrate)
-app.put('/api/:profile/columns/:id', resolveProfile, writeLimiter, async (req, res) => {
+app.put('/api/:profile/columns/:id', resolveProfile, writeLimiter, lockColumns(async (req, res) => {
     try {
         const columns = req.profile.columns;
         const colIndex = columns.findIndex(c => c.id === req.params.id);
@@ -2854,10 +3004,10 @@ app.put('/api/:profile/columns/:id', resolveProfile, writeLimiter, async (req, r
     } catch (error) {
         res.status(500).json({ error: 'Failed to update column' });
     }
-});
+}));
 
 // PUT reorder all columns (send full array with updated order values)
-app.put('/api/:profile/columns', resolveProfile, writeLimiter, async (req, res) => {
+app.put('/api/:profile/columns', resolveProfile, writeLimiter, lockColumns(async (req, res) => {
     try {
         const { columns: incomingColumns } = req.body;
 
@@ -2904,10 +3054,10 @@ app.put('/api/:profile/columns', resolveProfile, writeLimiter, async (req, res) 
     } catch (error) {
         res.status(500).json({ error: 'Failed to reorder columns' });
     }
-});
+}));
 
 // DELETE a column — tasks in it are moved to the first (default) column
-app.delete('/api/:profile/columns/:id', resolveProfile, writeLimiter, async (req, res) => {
+app.delete('/api/:profile/columns/:id', resolveProfile, writeLimiter, lockColumns(async (req, res) => {
     try {
         const columns = req.profile.columns;
 
@@ -2984,7 +3134,7 @@ app.delete('/api/:profile/columns/:id', resolveProfile, writeLimiter, async (req
     } catch (error) {
         res.status(500).json({ error: 'Failed to delete column' });
     }
-});
+}, f => f.tasks));
 
 // ===========================================
 // Category API Routes
@@ -3001,7 +3151,7 @@ app.get('/api/:profile/categories', resolveProfile, async (req, res) => {
 });
 
 // POST create new category
-app.post('/api/:profile/categories', resolveProfile, writeLimiter, async (req, res) => {
+app.post('/api/:profile/categories', resolveProfile, writeLimiter, lockCategories(async (req, res) => {
     try {
         const categories = await readDoc(req.profileDocs.categories, DEFAULT_CATEGORIES);
 
@@ -3037,10 +3187,10 @@ app.post('/api/:profile/categories', resolveProfile, writeLimiter, async (req, r
     } catch (error) {
         res.status(500).json({ error: 'Failed to create category' });
     }
-});
+}));
 
 // PUT update category
-app.put('/api/:profile/categories/:id', resolveProfile, writeLimiter, async (req, res) => {
+app.put('/api/:profile/categories/:id', resolveProfile, writeLimiter, lockCategories(async (req, res) => {
     try {
         const categories = await readDoc(req.profileDocs.categories, DEFAULT_CATEGORIES);
         const categoryId = Number(req.params.id);
@@ -3074,10 +3224,10 @@ app.put('/api/:profile/categories/:id', resolveProfile, writeLimiter, async (req
     } catch (error) {
         res.status(500).json({ error: 'Failed to update category' });
     }
-});
+}));
 
 // DELETE category (reassign active tasks to category 1, leave archived untouched)
-app.delete('/api/:profile/categories/:id', resolveProfile, writeLimiter, async (req, res) => {
+app.delete('/api/:profile/categories/:id', resolveProfile, writeLimiter, locked(f => f.categories, f => f.tasks)(async (req, res) => {
     try {
         const categoryId = Number(req.params.id);
 
@@ -3114,7 +3264,7 @@ app.delete('/api/:profile/categories/:id', resolveProfile, writeLimiter, async (
     } catch (error) {
         res.status(500).json({ error: 'Failed to delete category' });
     }
-});
+}));
 
 // ===========================================
 // AI Helper Functions
@@ -3358,6 +3508,18 @@ function migrateAiConfig(config) {
     };
 }
 
+/**
+ * The address an entry stores: only for providers that allow one, without its
+ * trailing slash; empty means the provider's own.
+ * @param {string} provider
+ * @param {*} baseUrl
+ * @returns {string}
+ */
+function resolveEntryBaseUrl(provider, baseUrl) {
+    if (!AI_PROVIDERS[provider].allowsBaseUrl || typeof baseUrl !== 'string') return '';
+    return baseUrl.trim().replace(/\/+$/, '');
+}
+
 /** Strips apiKey from a config entry and adds hasKey boolean for safe client response. */
 function safeConfigEntry(entry) {
     const { apiKey, ...rest } = entry;
@@ -3379,7 +3541,7 @@ app.get('/api/ai/config', async (req, res) => {
 });
 
 // POST /api/ai/config/entries — create a new config entry
-app.post('/api/ai/config/entries', writeLimiter, async (req, res) => {
+app.post('/api/ai/config/entries', writeLimiter, lockAiConfig(async (req, res) => {
     try {
         const { name, provider, model, apiKey, baseUrl } = req.body;
 
@@ -3397,7 +3559,8 @@ app.post('/api/ai/config/entries', writeLimiter, async (req, res) => {
         }
         // Only http(s) targets — the server fetches this URL itself, so other
         // schemes (file:, etc.) would let a LAN client turn it into a proxy
-        if (provider === 'custom' && !/^https?:\/\//i.test(baseUrl.trim())) {
+        const address = resolveEntryBaseUrl(provider, baseUrl);
+        if (address && !/^https?:\/\//i.test(address)) {
             return res.status(400).json({ error: 'Base URL must start with http:// or https://' });
         }
 
@@ -3412,7 +3575,7 @@ app.post('/api/ai/config/entries', writeLimiter, async (req, res) => {
             provider,
             model: model.trim(),
             apiKey: (typeof apiKey === 'string' && apiKey.trim()) ? apiKey.trim() : '',
-            baseUrl: provider === 'custom' ? baseUrl.trim().replace(/\/+$/, '') : ''
+            baseUrl: address
         };
         config.configs.push(entry);
         if (!config.activeConfigId) config.activeConfigId = id;
@@ -3422,10 +3585,10 @@ app.post('/api/ai/config/entries', writeLimiter, async (req, res) => {
     } catch (error) {
         res.status(500).json({ error: 'Failed to create AI config entry' });
     }
-});
+}));
 
 // PUT /api/ai/config/entries/:id — update an existing config entry
-app.put('/api/ai/config/entries/:id', writeLimiter, async (req, res) => {
+app.put('/api/ai/config/entries/:id', writeLimiter, lockAiConfig(async (req, res) => {
     try {
         const { id } = req.params;
         const { name, provider, model, apiKey, baseUrl } = req.body;
@@ -3444,7 +3607,8 @@ app.put('/api/ai/config/entries/:id', writeLimiter, async (req, res) => {
         }
         // Only http(s) targets — the server fetches this URL itself, so other
         // schemes (file:, etc.) would let a LAN client turn it into a proxy
-        if (provider === 'custom' && !/^https?:\/\//i.test(baseUrl.trim())) {
+        const address = resolveEntryBaseUrl(provider, baseUrl);
+        if (address && !/^https?:\/\//i.test(address)) {
             return res.status(400).json({ error: 'Base URL must start with http:// or https://' });
         }
 
@@ -3454,14 +3618,21 @@ app.put('/api/ai/config/entries/:id', writeLimiter, async (req, res) => {
         if (idx === -1) return res.status(404).json({ error: 'Config entry not found' });
 
         const existing = config.configs[idx];
+        const newKey = (typeof apiKey === 'string' && apiKey.trim()) || '';
+        // A key belongs to the provider and address it was entered for. Keeping
+        // it after either changes would send it to somebody else.
+        const sameTarget = existing.provider === provider && (existing.baseUrl || '') === address;
+        if (!newKey && !sameTarget && existing.apiKey && AI_PROVIDERS[provider].requiresKey) {
+            return res.status(400).json({ error: 'The provider or address changed. Enter the API key for it.' });
+        }
         config.configs[idx] = {
             id,
             name: name.trim(),
             provider,
             model: model.trim(),
-            // Keep existing key if empty string passed (means "don't change")
-            apiKey: (typeof apiKey === 'string' && apiKey.trim()) ? apiKey.trim() : (existing.apiKey || ''),
-            baseUrl: provider === 'custom' ? baseUrl.trim().replace(/\/+$/, '') : ''
+            // An empty key means "don't change"
+            apiKey: newKey || (sameTarget ? existing.apiKey || '' : ''),
+            baseUrl: address
         };
 
         await writeDoc(AI_CONFIG_DOC, config, { private: true });
@@ -3469,10 +3640,10 @@ app.put('/api/ai/config/entries/:id', writeLimiter, async (req, res) => {
     } catch (error) {
         res.status(500).json({ error: 'Failed to update AI config entry' });
     }
-});
+}));
 
 // DELETE /api/ai/config/entries/:id — delete a config entry
-app.delete('/api/ai/config/entries/:id', writeLimiter, async (req, res) => {
+app.delete('/api/ai/config/entries/:id', writeLimiter, lockAiConfig(async (req, res) => {
     try {
         const { id } = req.params;
         const raw = await readDoc(AI_CONFIG_DOC, {});
@@ -3495,7 +3666,7 @@ app.delete('/api/ai/config/entries/:id', writeLimiter, async (req, res) => {
     } catch (error) {
         res.status(500).json({ error: 'Failed to delete AI config entry' });
     }
-});
+}));
 
 // GET /api/ai/config/entries/:id/models — list the models this provider offers.
 //
@@ -3563,7 +3734,7 @@ app.get('/api/ai/config/entries/:id/models', async (req, res) => {
 });
 
 // PUT /api/ai/config/active — set the active config entry
-app.put('/api/ai/config/active', writeLimiter, async (req, res) => {
+app.put('/api/ai/config/active', writeLimiter, lockAiConfig(async (req, res) => {
     try {
         const { configId } = req.body;
         if (!configId || typeof configId !== 'string') {
@@ -3581,7 +3752,7 @@ app.put('/api/ai/config/active', writeLimiter, async (req, res) => {
     } catch (error) {
         res.status(500).json({ error: 'Failed to set active AI config' });
     }
-});
+}));
 
 // ===========================================
 // AI Staged Tasks Routes (profile-scoped)
@@ -3803,8 +3974,10 @@ async function persistAiToolOutput(req, { rawTasks, toolCalls, epics, categories
         if (task) newStagedTasks.push(task);
     }
     if (newStagedTasks.length > 0) {
-        const existing = await readDoc(req.profileDocs.aiStaged, []);
-        await writeDoc(req.profileDocs.aiStaged, [...existing, ...newStagedTasks]);
+        await withDocLock(req.profileDocs.aiStaged, async () => {
+            const existing = await readDoc(req.profileDocs.aiStaged, []);
+            await writeDoc(req.profileDocs.aiStaged, [...existing, ...newStagedTasks]);
+        });
     }
 
     // --- Changes to existing tasks → the review buffer ---
@@ -3825,13 +3998,15 @@ async function persistAiToolOutput(req, { rawTasks, toolCalls, epics, categories
             .filter(Boolean);
 
         if (newProposals.length > 0) {
-            const existing = await readDoc(req.profileDocs.aiProposals, []);
             // Newest first, capped — an unbounded review list stops being
             // reviewable, which defeats the point of the buffer.
-            await writeDoc(
-                req.profileDocs.aiProposals,
-                [...newProposals, ...existing].slice(0, MAX_PROPOSALS)
-            );
+            await withDocLock(req.profileDocs.aiProposals, async () => {
+                const existing = await readDoc(req.profileDocs.aiProposals, []);
+                await writeDoc(
+                    req.profileDocs.aiProposals,
+                    [...newProposals, ...existing].slice(0, MAX_PROPOSALS)
+                );
+            });
         }
     }
 
@@ -3842,18 +4017,20 @@ async function persistAiToolOutput(req, { rawTasks, toolCalls, epics, categories
 
     let newMemories = [];
     if (rawFacts.length > 0) {
-        const existing = await readDoc(req.profileDocs.aiMemory, []);
-        const seen = new Set(existing.map(m => m.text.toLowerCase()));
-        newMemories = rawFacts
-            .map(normaliseMemory)
-            .filter(m => m && !seen.has(m.text.toLowerCase()));
+        await withDocLock(req.profileDocs.aiMemory, async () => {
+            const existing = await readDoc(req.profileDocs.aiMemory, []);
+            const seen = new Set(existing.map(m => m.text.toLowerCase()));
+            newMemories = rawFacts
+                .map(normaliseMemory)
+                .filter(m => m && !seen.has(m.text.toLowerCase()));
 
-        if (newMemories.length > 0 && existing.length < MAX_MEMORIES) {
-            newMemories = newMemories.slice(0, MAX_MEMORIES - existing.length);
-            await writeDoc(req.profileDocs.aiMemory, [...existing, ...newMemories]);
-        } else {
-            newMemories = [];
-        }
+            if (newMemories.length > 0 && existing.length < MAX_MEMORIES) {
+                newMemories = newMemories.slice(0, MAX_MEMORIES - existing.length);
+                await writeDoc(req.profileDocs.aiMemory, [...existing, ...newMemories]);
+            } else {
+                newMemories = [];
+            }
+        });
     }
 
     return { tasks: newStagedTasks, proposals: newProposals, memories: newMemories };
@@ -3975,7 +4152,7 @@ app.get('/api/:profile/ai/proposals', resolveProfile, async (req, res) => {
 });
 
 // POST apply one proposal — the only path from the buffer to the board
-app.post('/api/:profile/ai/proposals/:id/apply', resolveProfile, writeLimiter, lockProposals(async (req, res) => {
+app.post('/api/:profile/ai/proposals/:id/apply', resolveProfile, writeLimiter, lockProposalsAndTasks(async (req, res) => {
     try {
         const proposals = await readDoc(req.profileDocs.aiProposals, []);
         const index = proposals.findIndex(p => p.id === req.params.id);
@@ -4015,7 +4192,7 @@ app.post('/api/:profile/ai/proposals/:id/apply', resolveProfile, writeLimiter, l
 }));
 
 // POST apply every pending proposal, in order
-app.post('/api/:profile/ai/proposals/apply-all', resolveProfile, writeLimiter, lockProposals(async (req, res) => {
+app.post('/api/:profile/ai/proposals/apply-all', resolveProfile, writeLimiter, lockProposalsAndTasks(async (req, res) => {
     try {
         const proposals = await readDoc(req.profileDocs.aiProposals, []);
         if (proposals.length === 0) return res.json({ ok: true, applied: 0, failed: [] });
@@ -4152,7 +4329,7 @@ app.get('/api/:profile/ai/skills', resolveProfile, async (req, res) => {
 });
 
 // POST a new skill
-app.post('/api/:profile/ai/skills', resolveProfile, writeLimiter, async (req, res) => {
+app.post('/api/:profile/ai/skills', resolveProfile, writeLimiter, lockSkills(async (req, res) => {
     try {
         const skills = await readDoc(req.profileDocs.aiSkills, []);
         if (skills.length >= MAX_SKILLS) {
@@ -4167,10 +4344,10 @@ app.post('/api/:profile/ai/skills', resolveProfile, writeLimiter, async (req, re
     } catch (error) {
         res.status(500).json({ error: 'Failed to create skill' });
     }
-});
+}));
 
 // PUT update a skill
-app.put('/api/:profile/ai/skills/:id', resolveProfile, writeLimiter, async (req, res) => {
+app.put('/api/:profile/ai/skills/:id', resolveProfile, writeLimiter, lockSkills(async (req, res) => {
     try {
         const skills = await readDoc(req.profileDocs.aiSkills, []);
         const idx = skills.findIndex(sk => sk.id === req.params.id);
@@ -4185,10 +4362,10 @@ app.put('/api/:profile/ai/skills/:id', resolveProfile, writeLimiter, async (req,
     } catch (error) {
         res.status(500).json({ error: 'Failed to update skill' });
     }
-});
+}));
 
 // DELETE a skill
-app.delete('/api/:profile/ai/skills/:id', resolveProfile, writeLimiter, async (req, res) => {
+app.delete('/api/:profile/ai/skills/:id', resolveProfile, writeLimiter, locked(f => f.aiSkills, f => f.aiConversation)(async (req, res) => {
     try {
         const skills = await readDoc(req.profileDocs.aiSkills, []);
         const remaining = skills.filter(sk => sk.id !== req.params.id);
@@ -4215,7 +4392,7 @@ app.delete('/api/:profile/ai/skills/:id', resolveProfile, writeLimiter, async (r
     } catch (error) {
         res.status(500).json({ error: 'Failed to delete skill' });
     }
-});
+}));
 
 /**
  * Maximum saved conversations per profile. Old threads fall off by least
@@ -4509,7 +4686,7 @@ app.get('/api/:profile/ai/staged', resolveProfile, async (req, res) => {
 });
 
 // POST create a staged task manually
-app.post('/api/:profile/ai/staged', resolveProfile, writeLimiter, async (req, res) => {
+app.post('/api/:profile/ai/staged', resolveProfile, writeLimiter, lockStaged(async (req, res) => {
     try {
         const categories = await readDoc(req.profileDocs.categories, DEFAULT_CATEGORIES);
         const validCategoryIds = new Set(categories.map(c => c.id));
@@ -4537,10 +4714,10 @@ app.post('/api/:profile/ai/staged', resolveProfile, writeLimiter, async (req, re
     } catch (error) {
         res.status(500).json({ error: 'Failed to create staged task' });
     }
-});
+}));
 
 // PUT update a staged task
-app.put('/api/:profile/ai/staged/:id', resolveProfile, writeLimiter, async (req, res) => {
+app.put('/api/:profile/ai/staged/:id', resolveProfile, writeLimiter, lockStaged(async (req, res) => {
     try {
         const categories = await readDoc(req.profileDocs.categories, DEFAULT_CATEGORIES);
         const validCategoryIds = new Set(categories.map(c => c.id));
@@ -4567,10 +4744,10 @@ app.put('/api/:profile/ai/staged/:id', resolveProfile, writeLimiter, async (req,
     } catch (error) {
         res.status(500).json({ error: 'Failed to update staged task' });
     }
-});
+}));
 
 // DELETE a staged task
-app.delete('/api/:profile/ai/staged/:id', resolveProfile, writeLimiter, async (req, res) => {
+app.delete('/api/:profile/ai/staged/:id', resolveProfile, writeLimiter, lockStaged(async (req, res) => {
     try {
         const staged = await readDoc(req.profileDocs.aiStaged, []);
         const idx = staged.findIndex(t => t.id === req.params.id);
@@ -4583,10 +4760,10 @@ app.delete('/api/:profile/ai/staged/:id', resolveProfile, writeLimiter, async (r
     } catch (error) {
         res.status(500).json({ error: 'Failed to delete staged task' });
     }
-});
+}));
 
 // POST promote staged task to backlog
-app.post('/api/:profile/ai/staged/:id/promote/backlog', resolveProfile, writeLimiter, async (req, res) => {
+app.post('/api/:profile/ai/staged/:id/promote/backlog', resolveProfile, writeLimiter, locked(f => f.aiStaged, f => f.tasks)(async (req, res) => {
     try {
         const staged = await readDoc(req.profileDocs.aiStaged, []);
         const stagedTask = staged.find(t => t.id === req.params.id);
@@ -4636,10 +4813,10 @@ app.post('/api/:profile/ai/staged/:id/promote/backlog', resolveProfile, writeLim
     } catch (error) {
         res.status(500).json({ error: 'Failed to promote to backlog' });
     }
-});
+}));
 
 // POST promote staged task to board (first non-backlog column)
-app.post('/api/:profile/ai/staged/:id/promote/board', resolveProfile, writeLimiter, async (req, res) => {
+app.post('/api/:profile/ai/staged/:id/promote/board', resolveProfile, writeLimiter, locked(f => f.aiStaged, f => f.tasks)(async (req, res) => {
     try {
         const staged = await readDoc(req.profileDocs.aiStaged, []);
         const stagedTask = staged.find(t => t.id === req.params.id);
@@ -4684,7 +4861,7 @@ app.post('/api/:profile/ai/staged/:id/promote/board', resolveProfile, writeLimit
     } catch (error) {
         res.status(500).json({ error: 'Failed to promote to board' });
     }
-});
+}));
 
 // ===========================================
 // AI Chat Route (profile-scoped)
@@ -4830,7 +5007,7 @@ app.get('/', async (req, res) => {
  * they are pointed at where the feature actually went.
  */
 app.get('/:alias/ai', (req, res) => {
-    res.redirect(301, `/${req.params.alias}/backlog`);
+    res.redirect(301, `/${encodeURIComponent(req.params.alias)}/backlog`);
 });
 
 app.get('/:alias/:page', async (req, res) => {

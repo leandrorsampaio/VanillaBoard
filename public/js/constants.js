@@ -19,6 +19,9 @@ export const CHECKLIST_RESET_HOUR = 6;
 /** Debounce delay in milliseconds for auto-save operations */
 export const DEBOUNCE_DELAY_MS = 500;
 
+/** How long the notes wait before trying a failed load or save again */
+export const NOTES_RETRY_DELAY_MS = 10000;
+
 /** Maximum number of gradient color steps for task cards */
 export const MAX_GRADIENT_STEPS = 20;
 

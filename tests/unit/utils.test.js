@@ -208,3 +208,12 @@ describe('renderInlineMarkdown', () => {
         assert.strictEqual(renderInlineMarkdown('`a**b**c`'), '<code>a**b**c</code>');
     });
 });
+
+describe('escapeHtml', () => {
+    it('escapes quotes too, so the result is safe inside an attribute', async () => {
+        const { escapeHtml } = await import('../../public/js/utils.js');
+        assert.strictEqual(escapeHtml(`"><b a='1'>&`), '&quot;&gt;&lt;b a=&#39;1&#39;&gt;&amp;');
+        assert.strictEqual(escapeHtml(null), '');
+        assert.strictEqual(escapeHtml(0), '0');
+    });
+});

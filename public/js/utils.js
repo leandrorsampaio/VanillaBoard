@@ -14,9 +14,10 @@ import { THEMES, AUTO_THEME_LIGHT, AUTO_THEME_DARK, TEXT_ATTACHMENT_EXTENSIONS, 
  * @returns {string} The escaped HTML string
  */
 export function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    // Quotes too: the result is also used inside attributes (value="…").
+    return String(text ?? '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[ch]);
 }
 
 /**
@@ -35,11 +36,7 @@ export function escapeHtml(text) {
  * @returns {string} HTML
  */
 export function renderInlineMarkdown(text) {
-    // Escapes without touching the DOM, so this is pure and testable in Node.
-    // Also covers quotes, which the innerHTML trick in escapeHtml does not.
-    const escaped = String(text).replace(/[&<>"']/g, (ch) => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    })[ch]);
+    const escaped = escapeHtml(text);
 
     // Code spans are lifted out before emphasis runs and put back after.
     // Formatting them first is not enough: the later passes would still match

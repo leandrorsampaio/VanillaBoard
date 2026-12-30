@@ -261,8 +261,8 @@ describe('Backup — rejected imports', () => {
         }
     });
 
-    it('answers 413 for a body over the 16 MiB raw cap', async () => {
-        const res = await importText(server.base, 'x'.repeat(17 * 1024 * 1024));
+    it('answers 413 for a body over the 256 MiB cap', async () => {
+        const res = await importText(server.base, Buffer.alloc(256 * 1024 * 1024 + 1, 'x'));
         assert.strictEqual(res.status, 413);
     });
 

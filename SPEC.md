@@ -1,6 +1,6 @@
 # SPEC — Project Specification
 
-**Version:** 2.66.0
+**Version:** 2.67.0
 **Last Updated:** 2026-11-12
 
 ---
@@ -152,6 +152,7 @@ A local web-based kanban task tracker used as a browser homepage. Features: drag
 node server.js                   # http://localhost:3001 (binds to 127.0.0.1 by default)
 PORT=4000 node server.js
 HOST=0.0.0.0 node server.js      # also accept LAN connections (off by default for safety)
+ALLOWED_HOSTS=board.example node server.js   # extra names to answer to, comma-separated (see Request guard)
 DATA_DIR=/path/to/data node server.js   # run from another data directory (default ./data)
 node server.js --migrate-storage sqlite # move this install's documents to SQLite, then exit (or `json`)
 ```
@@ -167,13 +168,20 @@ npm run test:unit # unit only
 npm run test:api  # API only
 ```
 
-API tests run sequentially (`--test-concurrency=1`) against a dedicated `tests` profile (`data/tests/`, gitignored). The profile is created on first run via `POST /api/profiles` and never deleted — re-running is safe. Each file first calls `POST /api/install` (409 on an installed `data/`), so a fresh clone installs itself with `tests` as its first profile. Real user profiles are never touched. `tests/api/install.test.js` and `tests/api/backup.test.js` need no running server: they spawn their own on a free port and a temp `DATA_DIR` (an import replaces everything, so it is never run against `data/`).
+API tests run sequentially (`--test-concurrency=1`) against a dedicated `tests` profile (`data/tests/`, gitignored). The profile is created on first run via `POST /api/profiles` and never deleted — re-running is safe. Each file first calls `POST /api/install` (409 on an installed `data/`), so a fresh clone installs itself with `tests` as its first profile. Real user profiles are never touched. `install.test.js`, `backup.test.js` and `data-safety.test.js` in `tests/api/` need no running server: they spawn their own on a free port and a temp `DATA_DIR` (an import replaces everything, so it is never run against `data/`).
 
 When `RATE_LIMIT_DISABLED=1` is set, the server also exposes `POST /api/_test/reset-rate-limit` (used by `rate-limit.test.js` to verify the `X-RateLimit-Remaining` header decreases from a fresh counter). The endpoint is not registered in normal mode.
 
 ---
 
 ## API Endpoints
+
+### Request guard (every route)
+There is no login locally, so the server checks who is asking, before anything else:
+- **Host.** It answers only to `localhost`, this machine's own name (with or without `.local`), any IP address, and the names in `ALLOWED_HOSTS`. Anything else gets 403. This stops a web page whose domain is re-pointed at 127.0.0.1 from reading the board. Skipped on Cloudflare, where only the configured hostnames arrive.
+- **Origin.** A request that changes something and comes from another site's page gets 403 (`Sec-Fetch-Site`, or `Origin` against `Host` when the browser leaves it out). Tools that are not browsers send neither and are let through.
+
+A malformed URL answers 400.
 
 ### Install (global, works before install)
 ```
@@ -191,7 +199,7 @@ GET    /api/backup               - The whole install as one JSON bundle, with a 
                                    (vanilla-board-backup-YYYY-MM-DD.json): { format: 'vanilla-board-backup', version: 1,
                                    exportedAt, appVersion, documents: { '<storage key>': <document>, … } }.
                                    Includes ai-config WITH the API key.
-POST   /api/backup               - Replace everything in this install with a bundle. RAW body (app.raw, 16 MiB cap),
+POST   /api/backup               - Replace everything in this install with a bundle. RAW body (app.raw, 256 MiB cap; 32 MiB on Cloudflare),
                                    parsed and checked here. Write rate limit.
                                    200 { profiles, documents, removed: [aliases] } | 400 { error } naming the first
                                    problem | 413 too large | 503 while another import runs | 500 { error } (rolled back,
@@ -262,7 +270,9 @@ AI providers (`AI_PROVIDERS` in server.js): anthropic (anthropic format);
 openai, groq, google, kimi, custom (openai-compatible). A provider with
 `allowsBaseUrl` (kimi, custom) may override the registry's base URL —
 Kimi has two regional hosts, and switching between them shouldn't cost
-you the provider's defaults by forcing a drop to Custom.
+you the provider's defaults by forcing a drop to Custom. A saved key belongs
+to the provider and address it was entered for: changing either without a new
+key is a 400, or drops the key when the new provider needs none.
 
 GET    /api/:profile/ai/conversations              - List saved conversations (no transcripts)
 POST   /api/:profile/ai/conversations              - Start a new thread, make it active
@@ -427,7 +437,7 @@ Existing tasks without `deadline`, `snoozeUntil` or `attachments` behave as `nul
 }
 ```
 
-**Constraints:** max 20 profiles. Cannot delete the last profile. Alias must be unique. Data from before profiles existed (root `tasks.json`) migrates to a "Work" profile at startup; a fresh install gets its first profile from the installer. Profiles without a `columns` field are auto-migrated to `DEFAULT_COLUMNS` on first request.
+**Constraints:** max 20 profiles. Cannot delete the last profile. Alias must be unique, compared without case (`myWork` and `mywork` are one folder on macOS and Windows). An update is checked in full before anything changes. Data from before profiles existed (root `tasks.json`) migrates to a "Work" profile at startup; a fresh install gets its first profile from the installer. Profiles without a `columns` field are auto-migrated to `DEFAULT_COLUMNS` on first request.
 
 ### Column Object
 ```javascript
@@ -577,7 +587,7 @@ Files attached to tasks. Metadata lives on the task object (`attachments[]`), by
 
 **One route set, every store.** `findTaskInAnyStore()` looks the task id up in `tasks.json`, then `archived-tasks.json`, then `ai-staged-tasks.json`. Because attachments are keyed by task id alone, archive → restore moves nothing on disk. Promoting a staged task is the one case that mints a *new* id, so `moveTaskAttachments()` renames the directory to match; if the rename fails the metadata is dropped rather than handing the new task dead links.
 
-**Transport is raw bytes, not multipart/form-data.** The client hands `fetch` the `File` as its body verbatim, with the type in `Content-Type` and the percent-encoded filename in `X-Attachment-Name`. `mini-server.js` exposes `app.raw(pattern)` for this: matching requests skip body parsing and arrive as `req.rawBody` (a Buffer) under a 16 MiB outer cap. Parsing the body as text would corrupt any binary payload — a PNG is not valid UTF-8, and invalid sequences decode to U+FFFD.
+**Transport is raw bytes, not multipart/form-data.** The client hands `fetch` the `File` as its body verbatim, with the type in `Content-Type` and the percent-encoded filename in `X-Attachment-Name`. `mini-server.js` exposes `app.raw(pattern)` for this: matching requests skip body parsing and arrive as `req.rawBody` (a Buffer) under a 16 MiB outer cap (`app.raw(pattern, { maxBytes })` sets another). Parsing the body as text would corrupt any binary payload — a PNG is not valid UTF-8, and invalid sequences decode to U+FFFD.
 
 **Limits** — three constants at the top of `server.js`, mirrored in `constants.js` so the client can reject early:
 
@@ -1204,7 +1214,11 @@ read-modify-write. `writeDoc` is atomic per write under either storage driver;
 it does not stop two overlapping cycles losing one of them.
 
 **Any route that mutates a store must be wrapped in its lock** — `lockTasks`,
-`lockProposals`, `lockConversation`, `lockMemory` (all built on `withDocLock`, keyed by document).
+`lockEpics`, `lockReports` and so on, all built on `withDocLocks`, keyed by document.
+A route that writes several documents names them all: `locked(f => f.epics, f => f.tasks)`.
+They are taken in alphabetical order, so two routes can never wait for each other;
+for the same reason **a handler that holds a lock must not take another**.
+Routes that change columns use `lockColumns`, which reads the profile again under the lock.
 Wrap the handler at the route, leaving the body unchanged:
 
 ```js
@@ -1214,11 +1228,11 @@ app.post('/api/:profile/tasks', resolveProfile, writeLimiter, lockTasks(async (r
 ```
 
 The lock cannot help a cycle that holds its read across a slow await. Routes
-that call an AI provider mid-cycle (`classify`, `summarise`) re-read after the
-call instead.
+that call an AI provider mid-cycle (`classify`, `summarise`, chat) re-read after the
+call and take the lock only for that last read and write.
 
 **The import gate.** Importing a backup (`POST /api/backup`) replaces every
-document at once, and most routes take no lock, so it does not take locks: a
+document at once, and routes that only read take no lock, so it does not take locks: a
 middleware on `/api/` counts requests in flight (each counts until its
 `res.end`), the import waits until it is the only one left (at most 30 s,
 then 503) and every request that arrives meanwhile gets a 503 rather than a
@@ -1535,7 +1549,7 @@ Three drivers keep the same documents and answer the same calls (`exists`, `read
 - **First run.** A data directory is *installed* when it has `install.json`, or a JSON `profiles` document (or pre-profile root `tasks`) — so every install before v2.63.0 counts and never sees the installer. Otherwise `storage` stays `null`, the server still listens, pages redirect to `/install.html` and the API answers 503 (one middleware ahead of the static handler). `POST /api/install` validates with the same `checkNewProfile` the profiles route uses (first profile: Sky Blue, letters from the name's initials), then `writeInstall(kind)`, opens the driver into `storage` and creates the profile with `createProfile` (default, default columns and categories). Anything failing after the record is written is undone — record removed, documents dropped, driver closed — so the installer can run again. The theme is not sent: like every theme choice it lives in `localStorage["{alias}:theme"]`, which `install.js` writes before opening the board. `--migrate-storage` refuses an uninstalled data directory.
 - **`DATA_DIR`** env var moves the whole data directory (documents, `install.json`, attachments). Handy for a throwaway install: `DATA_DIR=/tmp/try node server.js`.
 - **`node server.js --migrate-storage <json|sqlite>`** copies every document into the other driver, reads each back to check it, writes `install.json`, prints the count and exits without serving. It refuses if the target already holds documents (never overwrites) and leaves the source in place as a backup — delete the old JSON files or `tracker.db` yourself once you are happy. Stop the running server first.
-- **Backup** (`lib/backup.js`, `GET`/`POST /api/backup`). A bundle's `documents` are keyed exactly as storage keys them, so it means the same under every driver. An export holds `profiles`, `ai-config` (key included) and, for each alias in `profiles`, the documents named in `PROFILE_DOCUMENTS` (server.js — the same list `req.profileDocs` is built from); anything else `keys()` returns — pre-profile root documents, unknown names, directories no profile lists — is left out, and an import leaves it alone. An import first checks the whole bundle (`validateBundle`, pure): `format` (`vanilla-board-backup`, or `mydesktop-backup` from before the rename) and `version`, `documents` an object, `profiles` a non-empty array of at most `MAX_PROFILES` profiles passing `validateProfileInput` plus a string `id` and an alias that is a valid storage key, ids and aliases unique, every key passing the storage key rules (`parseKey`, exported by the storage layer) and being `profiles`, `ai-config` or `{alias}/{known name}` for an alias in the bundle's own profiles, every document an object or array. Then `importBundle` reads every document it will replace (the current profiles' and the incoming ones', plus the two globals), writes the bundle's documents with `profiles` last and `ai-config` private, removes what the bundle lacks (departed profiles' documents, and documents of kept profiles or `ai-config` absent from the bundle), and tidies each departed profile with `removeProfile`. A write that throws rolls back: new keys removed, the snapshot written back, every step tried; if any rollback step fails too the 500 says so. A process killed mid-import is not covered: no driver spans documents in one transaction. Attachments are not in a bundle: tasks keep their `attachments[]`, whose files exist only where they were uploaded (a missing file answers 404, Cloudflare 501; the client falls back to a file icon); departed profiles' attachment files are left on disk.
+- **Backup** (`lib/backup.js`, `GET`/`POST /api/backup`). A bundle's `documents` are keyed exactly as storage keys them, so it means the same under every driver. An export holds `profiles`, `ai-config` (key included) and, for each alias in `profiles`, the documents named in `PROFILE_DOCUMENTS` (server.js — the same list `req.profileDocs` is built from); anything else `keys()` returns — pre-profile root documents, unknown names, directories no profile lists — is left out, and an import leaves it alone. An import first checks the whole bundle (`validateBundle`, pure): `format` (`vanilla-board-backup`, or `mydesktop-backup` from before the rename) and `version`, `documents` an object, `profiles` a non-empty array of at most `MAX_PROFILES` profiles passing `validateProfileInput` plus a string `id` and an alias that is a valid storage key, ids and aliases unique (aliases without case; a profile that differs only in case from a current one is refused too), every key passing the storage key rules (`parseKey`, exported by the storage layer) and being `profiles`, `ai-config` or `{alias}/{known name}` for an alias in the bundle's own profiles, every document an object or array. Then `importBundle` reads every document it will replace (the current profiles' and the incoming ones', plus the two globals), writes the bundle's documents with `profiles` last and `ai-config` private, removes what the bundle lacks (departed profiles' documents, and documents of kept profiles or `ai-config` absent from the bundle), and tidies each departed profile with `removeProfile`. A write that throws rolls back: new keys removed, the snapshot written back, every step tried; if any rollback step fails too the 500 says so. A process killed mid-import is not covered: no driver spans documents in one transaction. Attachments are not in a bundle: tasks keep their `attachments[]`, whose files exist only where they were uploaded (a missing file answers 404, Cloudflare 501; the client falls back to a file icon); departed profiles' attachment files are left on disk.
 - **Attachments are not documents.** They stay files under `data/{alias}/attachments/` with either kind; `lib/attachments.js` moves and removes them alongside a profile rename or delete.
 - **On Cloudflare** there is no `install.json`: `readInstall()` is always null, `writeInstall`/`removeInstall` do nothing, and installed means the `profiles` document exists (`openInstalledStorage` opens `KINDS[0]` — `json` locally, `durable` there).
 - The API test suite reads and writes `data/` files directly, so it runs against a JSON install only; `tests/unit/storage.test.js` holds all three drivers to the same contract — `durable` through a stand-in for `ctx.storage` on `node:sqlite` that enforces the 8 MB row cap.

@@ -177,6 +177,11 @@ There is no login, because there is no one to log in as — this is a single-use
 tool serving your own files on your own machine. The server binds to
 `127.0.0.1` by default, and that binding *is* the access control.
 
+Other websites you visit cannot use it either: changes sent from another site's
+page are refused, and the server answers only to `localhost`, this machine's
+name and IP addresses. To reach it under another name, for example behind a
+proxy, set `ALLOWED_HOSTS=board.example`.
+
 Two things worth knowing before you change that:
 
 - **Any process on your machine can reach the API.** It can read your whole
@@ -186,9 +191,9 @@ Two things worth knowing before you change that:
   endpoint that will call your AI provider on your key. On a trusted home
   network that is usually fine; on shared or public wifi it is not.
 
-API keys are stored in `data/ai-config.json` with mode `0600` and are never
-returned by any endpoint — but they are stored in plain text, so treat that
-file the way you would treat a `.env`.
+API keys are stored in `data/ai-config.json` with mode `0600` and are
+returned only by the full backup (`Export everything`). Both hold them in plain
+text, so treat those files the way you would treat a `.env`.
 
 ## License
 

@@ -1,4 +1,4 @@
-import { DEBOUNCE_DELAY_MS } from '../../js/constants.js';
+import { DEBOUNCE_DELAY_MS, NOTES_RETRY_DELAY_MS } from '../../js/constants.js';
 
 class NotesWidget extends HTMLElement {
     /** @type {Promise<[string, string]>|null} Cached templates Promise — see SPEC Code Rule 7 */
@@ -40,39 +40,72 @@ class NotesWidget extends HTMLElement {
         return '/api/' + alias;
     }
 
+    /**
+     * Loads the notes. The box stays disabled until they are here: typing into
+     * an empty box after a failed load would save over what is stored.
+     */
     async fetchNotes() {
+        this.notesTextarea.disabled = true;
         try {
             const response = await fetch(this.getApiBase() + '/notes');
+            if (!response.ok) throw new Error(`Notes answered ${response.status}`);
             const data = await response.json();
-            if (data.content !== undefined) {
-                this.notes = data;
-            } else {
-                this.notes = { content: '' };
-            }
+            this.notes = { content: data.content || '' };
             this.notesTextarea.value = this.notes.content;
+            this.notesTextarea.disabled = false;
+            this.showNotesSaveStatus('idle');
         } catch (error) {
             console.error('Error fetching notes:', error);
+            this.showNotesSaveStatus('error', 'Could not load. Trying again…');
+            this.retryLater(() => this.fetchNotes());
         }
     }
 
     async saveNotes() {
         try {
             this.showNotesSaveStatus('saving');
-            await fetch(this.getApiBase() + '/notes', {
+            const response = await fetch(this.getApiBase() + '/notes', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(this.notes)
             });
+            if (response.status === 400) {
+                // Refused for what it says (too long): trying again won't help.
+                const { error } = await response.json().catch(() => ({}));
+                this.showNotesSaveStatus('error', `Not saved. ${error || ''}`.trim());
+                return;
+            }
+            if (!response.ok) throw new Error(`Notes answered ${response.status}`);
             this.showNotesSaveStatus('saved');
         } catch (error) {
             console.error('Error saving notes:', error);
+            this.showNotesSaveStatus('error', 'Not saved. Trying again…');
+            // Unless something was typed meanwhile, which saves anyway.
+            if (!this.saveNotesTimeout) this.retryLater(() => this.saveNotes());
         }
     }
 
-    showNotesSaveStatus(status) {
+    /**
+     * Shares the debounce timer, so typing replaces a pending retry.
+     * @param {Function} fn
+     */
+    retryLater(fn) {
+        if (!this.isConnected) return;
+        clearTimeout(this.saveNotesTimeout);
+        this.saveNotesTimeout = setTimeout(() => {
+            this.saveNotesTimeout = null;
+            fn();
+        }, NOTES_RETRY_DELAY_MS);
+    }
+
+    /**
+     * @param {'idle'|'saving'|'saved'|'error'} status
+     * @param {string} [message] - What went wrong, for 'error'.
+     */
+    showNotesSaveStatus(status, message = '') {
         const el = this.notesSaveStatus;
         el.className = 'notes__status js-notesSaveStatus';
-        el.style.opacity = '1';
+        el.style.opacity = status === 'idle' ? '' : '1';
 
         if (status === 'saving') {
             el.textContent = 'Saving...';
@@ -85,6 +118,9 @@ class NotesWidget extends HTMLElement {
             });
             el.textContent = `Saved at ${timeStr}`;
             el.classList.add('--saved');
+        } else {
+            el.textContent = message;
+            if (status === 'error') el.classList.add('--error');
         }
     }
 
@@ -93,6 +129,7 @@ class NotesWidget extends HTMLElement {
             clearTimeout(this.saveNotesTimeout);
         }
         this.saveNotesTimeout = setTimeout(() => {
+            this.saveNotesTimeout = null;
             this.notes.content = this.notesTextarea.value;
             this.saveNotes();
         }, DEBOUNCE_DELAY_MS);

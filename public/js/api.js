@@ -883,13 +883,16 @@ export async function fetchAiConversationApi() {
  * Replaces the persisted conversation. The client owns the transcript; the
  * server only bounds its length.
  * @param {Array<{role: string, content: string}>} messages
+ * @param {string[]} [skillIds]
+ * @param {string} [conversationId] - The open thread. Without it the server
+ *   writes to the active one, which another tab may have changed.
  * @returns {Promise<Object>}
  */
-export async function saveAiConversationApi(messages, skillIds) {
+export async function saveAiConversationApi(messages, skillIds, conversationId) {
     const response = await fetch(`${apiBase}/ai/conversation`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(skillIds ? { messages, skillIds } : { messages })
+        body: JSON.stringify({ messages, skillIds, conversationId: conversationId || undefined })
     });
     return parseOrThrow(response);
 }

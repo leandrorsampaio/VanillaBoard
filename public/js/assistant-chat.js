@@ -320,7 +320,8 @@ export async function toggleSkill(skillId) {
         await saveAiConversationApi(
             history.filter(m => m.role === 'user' || m.role === 'assistant')
                    .map(m => ({ role: m.role, content: m.content })),
-            activeConversation.skillIds
+            activeConversation.skillIds,
+            activeConversation.id
         );
         return { ok: true };
     } catch {
@@ -439,7 +440,8 @@ async function persist() {
             history
                 .filter(m => m.role === 'user' || m.role === 'assistant')
                 .map(m => ({ role: m.role, content: m.content })),
-            activeConversation.skillIds
+            activeConversation.skillIds,
+            activeConversation.id
         );
         // The server titles an unnamed thread from its first message, so the
         // history menu would show "New conversation" until a reload otherwise.

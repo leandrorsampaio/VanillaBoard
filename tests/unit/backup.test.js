@@ -87,6 +87,7 @@ describe('validateBundle', () => {
         assert.match(withProfiles([{ ...profile('a'), alias: 'a b' }]).error, /alias "a b" must be letters and digits/);
         assert.match(withProfiles([{ ...profile('a'), alias: 7 }]).error, /alias must be a string/);
         assert.match(withProfiles([profile('a', 'x'), profile('a', 'y')]).error, /profiles\[1\]: alias "a" appears twice/);
+        assert.match(withProfiles([profile('myWork', 'x'), profile('mywork', 'y')]).error, /profiles\[1\]: alias "mywork" appears twice/);
         assert.match(withProfiles([profile('a', 'x'), profile('b', 'x')]).error, /profiles\[1\]: id "x" appears twice/);
     });
 

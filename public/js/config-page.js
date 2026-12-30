@@ -397,19 +397,19 @@ export async function initConfigPage(pageViewEl, { elements }) {
         }
 
         colList.innerHTML = boardColumns.map((col, idx) => `
-            <div class="boardConfigEditor__item" data-col-id="${col.id}" draggable="true">
+            <div class="boardConfigEditor__item" data-col-id="${escapeHtml(col.id)}" draggable="true">
                 <span class="boardConfigEditor__dragHandle" title="Drag to reorder">⠿</span>
                 <span class="boardConfigEditor__badge ${idx === 0 ? '--default' : ''}">${idx === 0 ? 'Default' : ''}</span>
-                <input type="text" class="boardConfigEditor__itemName js-colItemName" value="${escapeHtml(col.name)}" data-col-id="${col.id}" />
+                <input type="text" class="boardConfigEditor__itemName js-colItemName" value="${escapeHtml(col.name)}" data-col-id="${escapeHtml(col.id)}" />
                 <label class="boardConfigEditor__archiveToggle" title="Show Archive button on this column">
-                    <input type="checkbox" class="js-colArchiveToggle" data-col-id="${col.id}" ${col.hasArchive ? 'checked' : ''} />
+                    <input type="checkbox" class="js-colArchiveToggle" data-col-id="${escapeHtml(col.id)}" ${col.hasArchive ? 'checked' : ''} />
                     <span>Archive btn</span>
                 </label>
                 <label class="boardConfigEditor__archiveToggle" title="Play a confetti burst when a task lands in this column">
-                    <input type="checkbox" class="js-colCelebrateToggle" data-col-id="${col.id}" ${col.celebrate ? 'checked' : ''} />
+                    <input type="checkbox" class="js-colCelebrateToggle" data-col-id="${escapeHtml(col.id)}" ${col.celebrate ? 'checked' : ''} />
                     <span>Celebrate</span>
                 </label>
-                <button class="boardConfigEditor__deleteBtn js-colDeleteBtn" data-col-id="${col.id}" title="Delete column">&times;</button>
+                <button class="boardConfigEditor__deleteBtn js-colDeleteBtn" data-col-id="${escapeHtml(col.id)}" title="Delete column">&times;</button>
             </div>
         `).join('');
 
@@ -606,30 +606,30 @@ export async function initConfigPage(pageViewEl, { elements }) {
         // "topics" into something the assistant can reason about, and it is
         // useful on its own with the AI switched off.
         epicsList.innerHTML = epics.map(epic => `
-            <div class="epicsEditor__item" data-epic-id="${epic.id}">
+            <div class="epicsEditor__item" data-epic-id="${escapeHtml(epic.id)}">
                 <div class="epicsEditor__itemMain">
-                    <div class="epicsEditor__itemColor" style="background-color: ${epic.color};"></div>
+                    <div class="epicsEditor__itemColor" style="background-color: ${escapeHtml(epic.color)};"></div>
                     <div class="epicsEditor__itemInfo">
-                        <input type="text" class="epicsEditor__itemName js-epicItemName" value="${escapeHtml(epic.name)}" data-epic-id="${epic.id}" />
+                        <input type="text" class="epicsEditor__itemName js-epicItemName" value="${escapeHtml(epic.name)}" data-epic-id="${escapeHtml(epic.id)}" />
                         <span class="epicsEditor__itemAlias">Alias: ${escapeHtml(epic.alias)}</span>
                     </div>
-                    <span class="js-epicItemColorSlot" data-epic-id="${epic.id}"></span>
-                    <button class="epicsEditor__deleteBtn js-epicDeleteBtn" data-epic-id="${epic.id}" title="Delete epic">&times;</button>
+                    <span class="js-epicItemColorSlot" data-epic-id="${escapeHtml(epic.id)}"></span>
+                    <button class="epicsEditor__deleteBtn js-epicDeleteBtn" data-epic-id="${escapeHtml(epic.id)}" title="Delete epic">&times;</button>
                 </div>
                 <div class="epicsEditor__itemContext">
                     <label class="epicsEditor__contextField">
                         <span>Stakeholder</span>
-                        <input type="text" class="js-epicContext" data-field="stakeholder" data-epic-id="${epic.id}"
+                        <input type="text" class="js-epicContext" data-field="stakeholder" data-epic-id="${escapeHtml(epic.id)}"
                                value="${escapeHtml(epic.stakeholder || '')}" placeholder="Who asks about this?" />
                     </label>
                     <label class="epicsEditor__contextField">
                         <span>Cadence</span>
-                        <input type="text" class="js-epicContext" data-field="cadence" data-epic-id="${epic.id}"
+                        <input type="text" class="js-epicContext" data-field="cadence" data-epic-id="${escapeHtml(epic.id)}"
                                value="${escapeHtml(epic.cadence || '')}" placeholder="How often?" />
                     </label>
                     <label class="epicsEditor__contextField epicsEditor__contextField--wide">
                         <span>Expectations</span>
-                        <input type="text" class="js-epicContext" data-field="expectations" data-epic-id="${epic.id}"
+                        <input type="text" class="js-epicContext" data-field="expectations" data-epic-id="${escapeHtml(epic.id)}"
                                value="${escapeHtml(epic.expectations || '')}" placeholder="What do they need, and when?" />
                     </label>
                 </div>
@@ -794,14 +794,14 @@ export async function initConfigPage(pageViewEl, { elements }) {
         }
 
         catList.innerHTML = categories.map(cat => `
-            <div class="categoriesEditor__item" data-category-id="${cat.id}">
+            <div class="categoriesEditor__item" data-category-id="${escapeHtml(cat.id)}">
                 <div class="categoriesEditor__itemInfo">
-                    <input type="text" class="categoriesEditor__itemName js-catItemName" value="${escapeHtml(cat.name)}" data-category-id="${cat.id}" />
+                    <input type="text" class="categoriesEditor__itemName js-catItemName" value="${escapeHtml(cat.name)}" data-category-id="${escapeHtml(cat.id)}" />
                     ${cat.id === DEFAULT_CATEGORY_ID ? '<span class="categoriesEditor__undeletable">Default (cannot be deleted)</span>' : ''}
                 </div>
-                <span class="js-catItemIconSlot" data-category-id="${cat.id}"></span>
+                <span class="js-catItemIconSlot" data-category-id="${escapeHtml(cat.id)}"></span>
                 ${cat.id !== DEFAULT_CATEGORY_ID
-                    ? `<button class="categoriesEditor__deleteBtn js-catDeleteBtn" data-category-id="${cat.id}" title="Delete category">&times;</button>`
+                    ? `<button class="categoriesEditor__deleteBtn js-catDeleteBtn" data-category-id="${escapeHtml(cat.id)}" title="Delete category">&times;</button>`
                     : '<div style="width: 36px;"></div>'}
             </div>
         `).join('');
@@ -1506,18 +1506,18 @@ export async function initConfigPage(pageViewEl, { elements }) {
 
         const ordered = [...memories].sort((a, b) => Number(a.approved) - Number(b.approved));
         memoryList.innerHTML = ordered.map(memory => `
-            <div class="memoryEditor__item ${memory.approved ? '' : '--pending'}" data-memory-id="${memory.id}">
+            <div class="memoryEditor__item ${memory.approved ? '' : '--pending'}" data-memory-id="${escapeHtml(memory.id)}">
                 <input type="text" class="memoryEditor__itemText js-memoryText"
-                       value="${escapeHtml(memory.text)}" maxlength="300" data-memory-id="${memory.id}" />
+                       value="${escapeHtml(memory.text)}" maxlength="300" data-memory-id="${escapeHtml(memory.id)}" />
                 <div class="memoryEditor__itemActions">
-                    <select class="memoryEditor__categorySelect js-memoryCategory" data-memory-id="${memory.id}">
+                    <select class="memoryEditor__categorySelect js-memoryCategory" data-memory-id="${escapeHtml(memory.id)}">
                         ${['other','person','term','project','preference'].map(c =>
                             `<option value="${c}"${(memory.category || 'other') === c ? ' selected' : ''}>${c[0].toUpperCase() + c.slice(1)}</option>`).join('')}
                     </select>
                     ${memory.approved
                         ? `<span class="memoryEditor__source">${memory.source === 'ai' ? 'suggested' : 'yours'}</span>`
-                        : `<button type="button" class="btn --primary --sm js-memoryApprove" data-memory-id="${memory.id}">Remember this</button>`}
-                    <button type="button" class="memoryEditor__deleteBtn js-memoryDelete" data-memory-id="${memory.id}" title="Forget">&times;</button>
+                        : `<button type="button" class="btn --primary --sm js-memoryApprove" data-memory-id="${escapeHtml(memory.id)}">Remember this</button>`}
+                    <button type="button" class="memoryEditor__deleteBtn js-memoryDelete" data-memory-id="${escapeHtml(memory.id)}" title="Forget">&times;</button>
                 </div>
             </div>
         `).join('');
@@ -1693,17 +1693,17 @@ export async function initConfigPage(pageViewEl, { elements }) {
         }
 
         profList.innerHTML = profiles.map(profile => `
-            <div class="profilesEditor__item" data-profile-id="${profile.id}">
+            <div class="profilesEditor__item" data-profile-id="${escapeHtml(profile.id)}">
                 <button class="profilesEditor__defaultBtn js-profDefaultBtn ${profile.isDefault ? '--active' : ''}"
-                        data-profile-id="${profile.id}" title="${profile.isDefault ? 'Default profile' : 'Set as default'}">&#9733;</button>
-                <div class="profilesEditor__itemColor" style="background-color: ${profile.color};">${escapeHtml(profile.letters)}</div>
+                        data-profile-id="${escapeHtml(profile.id)}" title="${profile.isDefault ? 'Default profile' : 'Set as default'}">&#9733;</button>
+                <div class="profilesEditor__itemColor" style="background-color: ${escapeHtml(profile.color)};">${escapeHtml(profile.letters)}</div>
                 <div class="profilesEditor__itemInfo">
-                    <input type="text" class="profilesEditor__itemName js-profItemName" value="${escapeHtml(profile.name)}" data-profile-id="${profile.id}" />
+                    <input type="text" class="profilesEditor__itemName js-profItemName" value="${escapeHtml(profile.name)}" data-profile-id="${escapeHtml(profile.id)}" />
                     <span class="profilesEditor__itemAlias">Alias: ${escapeHtml(profile.alias)}</span>
                 </div>
-                <input type="text" class="profilesEditor__itemLetters js-profItemLetters" value="${escapeHtml(profile.letters)}" data-profile-id="${profile.id}" maxlength="3" />
-                <span class="js-profItemColorSlot" data-profile-id="${profile.id}"></span>
-                <button class="profilesEditor__deleteBtn js-profDeleteBtn" data-profile-id="${profile.id}" title="Delete profile">&times;</button>
+                <input type="text" class="profilesEditor__itemLetters js-profItemLetters" value="${escapeHtml(profile.letters)}" data-profile-id="${escapeHtml(profile.id)}" maxlength="3" />
+                <span class="js-profItemColorSlot" data-profile-id="${escapeHtml(profile.id)}"></span>
+                <button class="profilesEditor__deleteBtn js-profDeleteBtn" data-profile-id="${escapeHtml(profile.id)}" title="Delete profile">&times;</button>
             </div>
         `).join('');
 
