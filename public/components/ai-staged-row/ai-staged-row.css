@@ -1,0 +1,150 @@
+:host {
+    display: block;
+    background: var(--color-bg-primary);
+    border-left: 1px solid var(--color-border);
+    border-right: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--color-border);
+}
+
+:host(:last-of-type) {
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+
+/* ---- Row Header ---- */
+.aiStagedRow__header {
+    display: flex;
+    align-items: center;
+    padding: 0 var(--space-12);
+    min-height: 44px;
+}
+
+.aiStagedRow__header:hover {
+    background-color: var(--color-bg-tertiary);
+}
+
+/* ---- Columns (same flex weights as list-header) ---- */
+.aiStagedRow__col {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    min-width: 0;
+    overflow: hidden;
+}
+
+.aiStagedRow__col--title {
+    flex: var(--archive-col-title, 4);
+}
+
+.aiStagedRow__col--epic {
+    flex: var(--archive-col-epic, 1.5);
+}
+
+.aiStagedRow__col--category {
+    flex: var(--archive-col-category, 1.5);
+}
+
+.aiStagedRow__col--actions {
+    flex: 0 0 var(--archive-col-actions, 300px);
+    justify-content: flex-end;
+    gap: var(--space-4);
+}
+
+/* ---- Title ---- */
+.aiStagedRow__star {
+    color: var(--color-accent-warning);
+    font-size: var(--text-md);
+    flex-shrink: 0;
+}
+
+.aiStagedRow__title {
+    font-size: var(--text-lg);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ---- Epic pill ---- */
+.aiStagedRow__epicPill {
+    display: inline-block;
+    padding: var(--space-2) var(--space-8);
+    border-radius: 10px;
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+    --epic-fill: color-mix(in srgb, var(--epic-color, currentColor), #fff var(--epic-lighten, 0%));
+    color: var(--epic-fill);
+    background: color-mix(in srgb, var(--epic-fill) var(--epic-tint, 12%), transparent);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+/* ---- Category ---- */
+.aiStagedRow__categoryIcon {
+    font-size: var(--text-md);
+    flex-shrink: 0;
+}
+
+.aiStagedRow__categoryName {
+    font-size: var(--text-md);
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ---- Buttons ---- */
+.aiStagedRow__btn {
+    padding: var(--space-4) var(--space-8);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    font-family: inherit;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-primary);
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    transition: background-color 0.1s, border-color 0.1s, color 0.1s;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.aiStagedRow__btn:hover {
+    background: var(--color-bg-tertiary);
+    border-color: var(--color-text-secondary);
+    color: var(--color-text-primary);
+}
+
+.aiStagedRow__btn--backlog:hover {
+    background: var(--color-bg-tertiary);
+    border-color: var(--color-accent-primary);
+    color: var(--color-accent-primary);
+}
+
+.aiStagedRow__btn--board:hover {
+    background: var(--color-accent-primary);
+    border-color: var(--color-accent-primary);
+    color: var(--color-text-on-accent);
+}
+
+.aiStagedRow__btn--delete:hover {
+    background: var(--color-accent-error);
+    border-color: var(--color-accent-error);
+    color: var(--color-text-on-accent);
+}
+
+/* Attachment badge — paperclip + count beside the title */
+.aiStagedRow__attachments {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-left: var(--space-6, 6px);
+    color: var(--color-text-tertiary, #9ca3af);
+    font-size: var(--text-sm, 11px);
+}
+
+.aiStagedRow__attachments[hidden] {
+    display: none;
+}

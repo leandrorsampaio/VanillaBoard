@@ -1,0 +1,21 @@
+# Everything the app stores — tasks, notes, attachments, the AI key, the
+# install record and the SQLite database. Per install, never source.
+data/
+
+# Cloudflare: wrangler's local state (`wrangler dev`'s Durable Object data)
+# and local-only variables.
+.wrangler/
+.dev.vars*
+# Your own deployment's settings — copied from wrangler.example.jsonc.
+wrangler.jsonc
+
+# Node — should never be tracked. Project is zero-dep as of v2.38.0,
+# but ignore these so an accidental `npm install` doesn't re-introduce them.
+node_modules/
+package-lock.json
+
+# OS / editor noise
+.DS_Store
+.vscode/
+.idea/
+*.log

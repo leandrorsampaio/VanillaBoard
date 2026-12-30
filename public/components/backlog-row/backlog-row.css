@@ -1,0 +1,145 @@
+:host {
+    display: block;
+    background: var(--color-bg-primary);
+    border-left: 1px solid var(--color-border);
+    border-right: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--color-border);
+}
+
+:host(:last-of-type) {
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+
+/* ---- Row Header ---- */
+.backlogRow__header {
+    display: flex;
+    align-items: center;
+    padding: 0 var(--space-12);
+    min-height: 44px;
+}
+
+.backlogRow__header:hover {
+    background-color: var(--color-bg-tertiary);
+}
+
+/* ---- Columns (same flex weights as list-header) ---- */
+.backlogRow__col {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    min-width: 0;
+    overflow: hidden;
+}
+
+.backlogRow__col--title {
+    flex: var(--archive-col-title, 4);
+}
+
+.backlogRow__col--epic {
+    flex: var(--archive-col-epic, 1.5);
+}
+
+.backlogRow__col--category {
+    flex: var(--archive-col-category, 1.5);
+}
+
+.backlogRow__col--date {
+    flex: var(--archive-col-date, 1);
+    font-size: var(--text-md);
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+}
+
+.backlogRow__col--actions {
+    flex: 0 0 var(--archive-col-actions, 140px);
+    justify-content: flex-end;
+    gap: var(--space-4);
+}
+
+/* ---- Title ---- */
+.backlogRow__star {
+    color: var(--color-accent-warning);
+    font-size: var(--text-md);
+    flex-shrink: 0;
+}
+
+.backlogRow__title {
+    font-size: var(--text-lg);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ---- Epic pill ---- */
+.backlogRow__epicPill {
+    display: inline-block;
+    padding: var(--space-2) var(--space-8);
+    border-radius: 10px;
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+    --epic-fill: color-mix(in srgb, var(--epic-color, currentColor), #fff var(--epic-lighten, 0%));
+    color: var(--epic-fill);
+    background: color-mix(in srgb, var(--epic-fill) var(--epic-tint, 12%), transparent);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+/* ---- Category ---- */
+.backlogRow__categoryIcon {
+    font-size: var(--text-md);
+    flex-shrink: 0;
+}
+
+.backlogRow__categoryName {
+    font-size: var(--text-md);
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ---- Buttons ---- */
+.backlogRow__btn {
+    padding: var(--space-4) var(--space-10);
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-medium);
+    font-family: inherit;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-primary);
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    transition: background-color 0.1s, border-color 0.1s, color 0.1s;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.backlogRow__btn--edit:hover {
+    background: var(--color-bg-tertiary);
+    border-color: var(--color-text-secondary);
+    color: var(--color-text-primary);
+}
+
+.backlogRow__btn--promote:hover {
+    background: var(--color-accent-primary);
+    border-color: var(--color-accent-primary);
+    color: var(--color-text-on-accent);
+}
+
+/* Attachment badge — paperclip + count beside the title */
+.backlogRow__attachments {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-left: var(--space-6, 6px);
+    color: var(--color-text-tertiary, #9ca3af);
+    font-size: var(--text-sm, 11px);
+}
+
+.backlogRow__attachments[hidden] {
+    display: none;
+}

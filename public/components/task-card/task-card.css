@@ -1,0 +1,332 @@
+:host {
+    background: var(--color-bg-primary);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    cursor: grab;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    box-shadow: var(--shadow-sm);
+}
+
+/* Mount animation is opt-in via .--enter, added by kanban-column's reconciler
+   to genuinely new cards only. It used to live on bare :host, which meant it
+   replayed every time an element was re-inserted — and reordering a column
+   re-inserts the cards after the moved one, so the board visibly blinked on
+   every drag. */
+:host(.--enter) {
+    animation: fadeIn 0.3s ease-out;
+}
+
+/* Keyboard focus ring (j/k navigation) — :focus-visible only, so mouse
+   clicks and drags don't paint an outline */
+:host(:focus-visible) {
+    outline: 2px solid var(--color-accent-primary, #1a73e8);
+    outline-offset: 2px;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(-6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+:host(:hover) {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-md);
+}
+
+:host([hidden]) {
+    display: none !important;
+}
+
+:host(.--snoozed) {
+    display: var(--snoozed-card-display, none);
+    opacity: var(--snoozed-card-opacity, 1);
+}
+
+:host(.--dragging) {
+    opacity: 0.5;
+    cursor: grabbing;
+}
+
+.taskCard__epicBar {
+    display: inline-block;
+    padding: 6px 14px;
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: 0.3px;
+    /* Epic colour comes in as --epic-color (inline). Light: raw colour + 12%
+       tint (identical to the old rgba). Dark: lifted via --epic-lighten. */
+    --epic-fill: color-mix(in srgb, var(--epic-color, currentColor), #fff var(--epic-lighten, 0%));
+    color: var(--epic-fill);
+    background: color-mix(in srgb, var(--epic-fill) var(--epic-tint, 12%), transparent);
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.taskCard__body {
+    display: flex;
+    gap: var(--space-10);
+    padding: var(--space-12) 14px 14px 14px;
+}
+
+.taskCard__content {
+    flex: 1;
+    min-width: 0;
+}
+
+.taskCard__header {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-8);
+    margin-bottom: var(--space-4);
+}
+
+.taskCard__star {
+    color: var(--color-accent-warning);
+    font-size: var(--text-md);
+    flex-shrink: 0;
+}
+
+.taskCard__title {
+    font-weight: var(--font-weight-semibold);
+    font-size: var(--text-md);
+    line-height: 1.4;
+    word-wrap: break-word;
+    letter-spacing: -0.1px;
+    color: var(--color-text-primary);
+}
+
+.taskCard__desc {
+    font-size: var(--text-base);
+    color: var(--color-text-secondary);
+    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-weight: var(--font-weight-regular);
+    margin-top: var(--space-4);
+}
+
+.taskCard__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-4);
+    margin-top: var(--space-6);
+    padding: var(--space-2) var(--space-8);
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: 0.3px;
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-tertiary);
+    color: var(--color-text-secondary);
+}
+
+.taskCard__editBtn {
+    position: absolute;
+    top: var(--space-10);
+    right: var(--space-10);
+    background: var(--color-bg-primary);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    color: var(--color-text-secondary);
+    padding: var(--space-4) var(--space-10);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    font-family: inherit;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+
+:host(:hover) .taskCard__editBtn {
+    opacity: 1;
+}
+
+.taskCard__editBtn:hover {
+    background: var(--color-bg-tertiary);
+    border-color: var(--color-text-tertiary);
+}
+
+/* Deadline urgency chip */
+.taskCard__deadline {
+    display: inline-flex;
+    align-items: center;
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+    padding: var(--space-2) var(--space-8);
+    border-radius: var(--radius-sm);
+    margin-top: var(--space-6);
+    line-height: 1.4;
+}
+
+.taskCard__deadline.--overdue,
+.taskCard__deadline.--urgent {
+    background: rgba(var(--color-accent-error-rgb), 0.12);
+    color: var(--color-accent-error-strong);
+}
+
+.taskCard__deadline.--warning {
+    background: rgba(var(--color-accent-warning-rgb), 0.15);
+    color: var(--color-accent-warning-text);
+}
+
+.taskCard__deadline.--upcoming {
+    background: var(--color-bg-tertiary);
+    color: var(--color-text-tertiary);
+}
+
+/* Attachment badge — paperclip + count, sits alongside the category badge */
+.taskCard__attachments {
+    display: none;
+    align-items: center;
+    gap: 3px;
+    margin-left: var(--space-6);
+    color: var(--color-text-tertiary, #9ca3af);
+    font-size: var(--text-sm, 11px);
+    vertical-align: middle;
+}
+
+/* File drag feedback — a file dragged over a card attaches to it on drop */
+:host(.--fileDragOver) {
+    outline: 2px solid var(--color-accent-primary, #1a73e8);
+    outline-offset: -2px;
+}
+
+/* "Unfiled" marker — a captured note the AI hasn't classified yet (or
+   couldn't, because it was offline). Deliberately a muted outline chip, not a
+   colour: colour is reserved for epic and priority. */
+.taskCard__needsFiling {
+    display: none;
+    align-items: center;
+    margin-left: var(--space-6);
+    padding: 0 var(--space-6);
+    border: 1px dashed var(--color-border, #e5e7eb);
+    border-radius: var(--radius-sm, 4px);
+    color: var(--color-text-tertiary, #9ca3af);
+    font-size: var(--text-sm, 11px);
+    letter-spacing: 0.02em;
+    vertical-align: middle;
+}
+
+/* Story point chip. Monospace-ish tabular figures so 1 and 13 line up down a
+   column; no colour, because colour means epic and priority. */
+.taskCard__points {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    min-width: 18px;
+    height: 18px;
+    margin-left: auto;
+    padding: 0 var(--space-4, 4px);
+    border: 1px solid var(--color-border, #e5e7eb);
+    border-radius: var(--radius-sm, 4px);
+    color: var(--color-text-tertiary, #9ca3af);
+    font-size: var(--text-sm, 11px);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+/* ==========================================
+   Preview mode
+   ==========================================
+   A dashed border already means "not committed yet" everywhere else in this
+   app (pending attachments, the capture chip), so it means the same here.
+   Only `delete` earns colour — it is the only irreversible verb. */
+
+.taskCard__preview {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8, 8px);
+    padding: var(--space-6, 6px) var(--space-12, 12px);
+    border-top: 1px dashed var(--color-border, #e5e7eb);
+}
+
+.taskCard__previewNote {
+    color: var(--color-text-tertiary, #9ca3af);
+    font-size: var(--text-sm, 11px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.taskCard__previewActions {
+    display: flex;
+    gap: var(--space-4, 4px);
+    flex-shrink: 0;
+}
+
+.taskCard__previewBtn {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 1px solid var(--color-border, #e5e7eb);
+    border-radius: var(--radius-sm, 4px);
+    background: var(--color-bg-primary, #fff);
+    color: var(--color-text-tertiary, #9ca3af);
+    font-family: inherit;
+    font-size: var(--text-sm, 11px);
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 0.1s, border-color 0.1s, color 0.1s;
+}
+
+.taskCard__previewBtn.--accept:hover {
+    background: var(--color-accent-primary, #1a73e8);
+    border-color: var(--color-accent-primary, #1a73e8);
+    color: var(--color-text-on-accent, #fff);
+}
+
+.taskCard__previewBtn.--reject:hover {
+    background: var(--color-bg-tertiary, #f3f4f6);
+    border-color: var(--color-text-secondary, #4b5563);
+    color: var(--color-text-primary, #111827);
+}
+
+/* Any previewed card is provisional */
+:host([data-preview="update"]),
+:host([data-preview="delete"]),
+:host([data-preview="outgoing"]),
+:host([data-preview="incoming"]) {
+    border-style: dashed;
+}
+
+/* The card is leaving this column — dim it, because the real one is the
+   ghost that appeared in the destination */
+:host([data-preview="outgoing"]) {
+    opacity: 0.45;
+}
+
+/* The ghost in the destination column: where it would land */
+:host([data-preview="incoming"]) {
+    border-color: var(--color-accent-primary, #1a73e8);
+}
+
+:host([data-preview="delete"]) .taskCard__title {
+    color: var(--color-accent-error, #ef4444);
+    text-decoration: line-through;
+}
+
+:host([data-preview="delete"]) {
+    border-color: var(--color-accent-error, #ef4444);
+    opacity: 0.7;
+}
+
+/* Cards with no proposal against them recede, so the changes are what the eye
+   lands on. The board stays readable; it just isn't the subject. */
+:host([data-preview="idle"]) {
+    opacity: 0.4;
+}

@@ -1,0 +1,151 @@
+:host {
+    position: fixed;
+    bottom: var(--space-24);
+    right: var(--space-24);
+    z-index: 2000;
+    pointer-events: none;
+}
+
+.toast__container {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: var(--space-10);
+}
+
+.toast {
+    display: flex;
+    align-items: center;
+    gap: var(--space-12);
+    padding: var(--space-12) var(--space-16);
+    background: var(--color-bg-primary);
+    border-radius: var(--radius-md, 6px);
+    border: 1px solid var(--color-border, #e5e7eb);
+    box-shadow: var(--shadow-md, 0 4px 12px rgba(0, 0, 0, 0.1));
+    font-family: inherit;
+    font-size: var(--text-lg);
+    font-weight: var(--font-weight-medium);
+    pointer-events: auto;
+    transform: translateX(120%);
+    opacity: 0;
+    transition: transform 0.2s ease, opacity 0.2s ease;
+    max-width: 360px;
+}
+
+.toast.--visible {
+    transform: translateX(0);
+    opacity: 1;
+}
+
+.toast.--hiding {
+    transform: translateX(120%);
+    opacity: 0;
+}
+
+.toast__icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    font-size: var(--text-md);
+    font-weight: var(--font-weight-bold);
+    flex-shrink: 0;
+}
+
+.toast__message {
+    flex: 1;
+    color: var(--color-text-primary);
+    line-height: 1.4;
+}
+
+.toast__close {
+    background: none;
+    border: none;
+    color: var(--color-text-tertiary);
+    font-size: var(--text-2xl);
+    cursor: pointer;
+    padding: 0;
+    line-height: 1;
+    transition: color 0.15s;
+    flex-shrink: 0;
+}
+
+.toast__close:hover {
+    color: var(--color-text-primary);
+}
+
+/* Success */
+.toast.--success {
+    border-left: 3px solid var(--color-accent-success);
+}
+
+.toast.--success .toast__icon {
+    background: rgba(var(--color-accent-success-rgb), 0.12);
+    color: var(--color-accent-success);
+}
+
+/* Error */
+.toast.--error {
+    border-left: 3px solid var(--color-accent-error);
+}
+
+.toast.--error .toast__icon {
+    background: rgba(var(--color-accent-error-rgb), 0.12);
+    color: var(--color-accent-error);
+}
+
+/* Warning */
+.toast.--warning {
+    border-left: 3px solid var(--color-accent-warning);
+}
+
+.toast.--warning .toast__icon {
+    background: rgba(var(--color-accent-warning-rgb), 0.12);
+    color: var(--color-accent-warning-text);
+}
+
+/* Info */
+.toast.--info {
+    border-left: 3px solid var(--color-accent-info);
+}
+
+.toast.--info .toast__icon {
+    background: rgba(var(--color-accent-info-rgb), 0.12);
+    color: var(--color-accent-info);
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    :host {
+        bottom: var(--space-16);
+        right: var(--space-16);
+        left: var(--space-16);
+    }
+
+    .toast {
+        max-width: none;
+    }
+}
+
+/* Optional inline action (e.g. Undo). Underlined rather than a filled button:
+   a toast is a notification, and the action must not compete with the message
+   or with real buttons elsewhere on the page. */
+.toast__action {
+    flex-shrink: 0;
+    padding: 0;
+    margin-left: var(--space-8);
+    border: none;
+    background: none;
+    color: inherit;
+    font-family: inherit;
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-semibold);
+    text-decoration: underline;
+    cursor: pointer;
+    opacity: 0.9;
+}
+
+.toast__action:hover {
+    opacity: 1;
+}

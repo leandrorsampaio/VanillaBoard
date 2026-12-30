@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Install · Vanilla Board</title>
+    <script>
+        /* Auto theme before first paint, so a dark system doesn't flash light
+           while the module loads. Source of truth: resolveTheme in public/js/utils.js */
+        document.documentElement.setAttribute('data-theme',
+            window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    </script>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/js/install.js"></script>
+</head>
+<body>
+    <main class="installPage">
+        <form class="installPage__card js-installForm">
+            <header>
+                <h1 class="title --lg">Vanilla Board</h1>
+                <p class="installPage__intro js-installIntro">Three choices and your board is ready. Everything stays on this machine.</p>
+            </header>
+
+            <label class="installPage__field">
+                <span class="installPage__label">Profile name</span>
+                <input type="text" class="field installPage__control js-profileName" name="profileName" required maxlength="200" autocomplete="off" placeholder="e.g. Work">
+                <span class="installPage__error js-fieldError" data-field="profileName" aria-live="polite"></span>
+            </label>
+
+            <fieldset class="installPage__field js-storageField">
+                <legend class="installPage__label">Storage</legend>
+                <label class="installPage__option">
+                    <input type="radio" name="storage" value="json" checked>
+                    <span><strong>JSON</strong> — plain files you can open and back up by copying</span>
+                </label>
+                <label class="installPage__option">
+                    <input type="radio" name="storage" value="sqlite">
+                    <span><strong>SQLite</strong> — a single database file<span class="js-unavailable" hidden> (needs Node 22.13 or newer)</span></span>
+                </label>
+                <span class="installPage__error js-fieldError" data-field="storage" aria-live="polite"></span>
+            </fieldset>
+
+            <label class="installPage__field">
+                <span class="installPage__label">Theme</span>
+                <select class="field installPage__control js-themeSelect" name="theme"></select>
+            </label>
+
+            <span class="installPage__error js-fieldError" data-field="form" aria-live="polite"></span>
+            <button type="submit" class="btn --primary --block js-installBtn">Install</button>
+        </form>
+    </main>
+</body>
+</html>

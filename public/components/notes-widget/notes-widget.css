@@ -1,0 +1,74 @@
+/* Grows to fill whatever the checklist above it leaves. `min-height: 0` is
+   required: a flex child defaults to min-content and would otherwise refuse
+   to shrink, pushing the textarea past the bottom of the panel. */
+:host {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+h3 {
+    font-size: var(--text-sm);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--color-text-tertiary, #9ca3af);
+    margin-bottom: 0;
+    font-weight: var(--font-weight-semibold);
+}
+
+.notes__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: var(--space-16);
+}
+
+.notes__status {
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    text-transform: none;
+    letter-spacing: 0;
+    opacity: 0;
+    transition: opacity 0.2s;
+    white-space: nowrap;
+}
+
+.notes__status.--saving {
+    color: var(--color-accent-primary, #1a73e8);
+    opacity: 1;
+}
+
+.notes__status.--saved {
+    color: var(--color-accent-success, #10b981);
+    opacity: 1;
+}
+
+.notes__textarea {
+    box-sizing: border-box;
+    width: 100%;
+    /* Fills the remaining height rather than sitting at a fixed size with
+       dead space under it. The cap is gone for the same reason. */
+    flex: 1 1 auto;
+    min-height: var(--size-surface-md);
+    padding: var(--space-16);
+    border: 1px solid var(--color-border, #e5e7eb);
+    border-radius: var(--radius-md, 6px);
+    background-color: var(--color-bg-tertiary, #f3f4f6);
+    color: var(--color-text-primary, #111827);
+    font-size: var(--text-lg);
+    font-family: inherit;
+    line-height: 1.7;
+    resize: vertical;
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.notes__textarea:focus {
+    outline: none;
+    border-color: var(--color-accent-primary, #1a73e8);
+    box-shadow: var(--shadow-focus);
+}
+
+.notes__textarea::placeholder {
+    color: var(--color-text-tertiary, #9ca3af);
+}

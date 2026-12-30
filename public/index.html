@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <base href="/">
+    <title>Vanilla Board</title>
+    <script>
+        /* Theme bootstrap — runs before first paint so there's no flash of the
+           wrong theme. Theme is per profile: the active profile is the first URL
+           segment (the server has already redirected "/" to "/{alias}"). Reads
+           `${alias}:theme`. A stored value is a theme id ('light'|'paper'|'dark'
+           |…) used as-is; 'auto' or unset follows the OS scheme. id 'light' =
+           the base :root tokens.
+           Source of truth for this resolve logic: public/js/utils.js */
+        (function () {
+            try {
+                var alias = location.pathname.split('/').filter(Boolean)[0] || '';
+                var t = localStorage.getItem(alias + ':theme');
+                if (!t || t === 'auto') {
+                    t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                }
+                document.documentElement.setAttribute('data-theme', t);
+            } catch (e) {}
+        })();
+    </script>
+    <link rel="icon" type="image/png" href="favicon.png">
+    <link rel="stylesheet" href="styles.css">
+    <!-- Preload app.js's import chain — without these the browser only
+         discovers the modules after app.js itself downloads and parses -->
+    <link rel="modulepreload" href="js/constants.js">
+    <link rel="modulepreload" href="js/router.js">
+    <link rel="modulepreload" href="js/utils.js">
+    <link rel="modulepreload" href="js/state.js">
+    <link rel="modulepreload" href="js/api.js">
+    <link rel="modulepreload" href="js/filters.js">
+    <link rel="modulepreload" href="js/modals.js">
+</head>
+<body>
+    <div class="appShell">
+        <!-- Permanent navigation rail (icon-only sidebar) -->
+        <nav-sidebar class="js-navSidebar">
+            <!-- Slotted into the slide-out panel -->
+            <daily-checklist class="sidebar__section"></daily-checklist>
+            <notes-widget class="sidebar__section"></notes-widget>
+        </nav-sidebar>
+
+        <!-- Right side: header + content -->
+        <div class="appShell__main">
+            <!-- Header -->
+            <header class="appHeader">
+                <div class="appHeader__left">
+                    <app-welcome class="js-appWelcome"></app-welcome>
+                </div>
+                <div class="appHeader__actions">
+                    <!-- Board toolbar injected here by initBoardToolbar() on board page only -->
+                    <div class="js-toolbarMount"></div>
+                    <profile-selector class="js-profileSelector"></profile-selector>
+                </div>
+            </header>
+
+            <!-- Proposal bar — appears when the AI has pending changes.
+                 Doubles as the preview-mode toolbar once preview is entered.
+                 Sits under the header so it reads as a state of the board
+                 rather than a floating notification. -->
+            <div class="proposalBar js-proposalBar" hidden>
+                <span class="proposalBar__text js-proposalBarText"></span>
+                <div class="proposalBar__actions">
+                    <button type="button" class="btn --secondary --sm js-previewToggleBtn">Preview on board</button>
+                    <button type="button" class="btn --primary --sm js-previewApplyAllBtn">Apply all</button>
+                    <button type="button" class="btn --secondary --sm js-previewDiscardBtn">Discard all</button>
+                </div>
+            </div>
+
+            <div class="appContainer js-appContainer">
+                <!-- Main Kanban Board — columns are created dynamically by app.js -->
+                <main class="kanban js-kanban"></main>
+            </div>
+
+            <!-- Placeholder page view — shown on non-board pages until those pages are built -->
+            <div class="pageView js-pageView" style="display:none;"></div>
+        </div><!-- /.appShell__main -->
+
+        <!-- Assistant dock — squeezes the layout rather than covering it, so
+             the board stays visible and interactive while you talk about it -->
+        <assistant-dock class="js-assistantDock"></assistant-dock>
+    </div><!-- /.appShell -->
+
+    <!-- Add/Edit Task Modal -->
+    <modal-dialog class="js-taskModal" size="large">
+        <h2 slot="title" class="taskForm__title js-taskTitle" contenteditable="true" data-placeholder="New task" spellcheck="false"></h2>
+        <form class="taskForm js-taskForm">
+            <!-- Shown while files are dragged anywhere over the dialog -->
+            <div class="taskForm__dropOverlay js-taskDropOverlay" hidden aria-hidden="true">
+                <svg-icon icon="paperclip" size="28"></svg-icon>
+                <span class="taskForm__dropOverlayText">Drop to attach</span>
+            </div>
+            <div class="taskForm__grid">
+            <div class="taskForm__col taskForm__col--main">
+            <div class="taskForm__tabs js-taskTabs" role="tablist">
+                <button type="button" class="taskForm__tab --active js-taskTab" data-tab="description" role="tab" aria-selected="true">Description</button>
+                <button type="button" class="taskForm__tab js-taskTab" data-tab="attachments" role="tab" aria-selected="false">
+                    Files<span class="taskForm__tabCount js-attachmentCount" hidden>0</span>
+                </button>
+                <button type="button" class="taskForm__tab js-taskTab js-activityTab" data-tab="activity" role="tab" aria-selected="false">
+                    Activity
+                </button>
+            </div>
+            <div class="taskForm__group taskForm__group--grow js-taskPanel" data-panel="description">
+                <textarea class="js-taskDescription" placeholder="Enter task description"></textarea>
+            </div>
+            <div class="taskForm__group taskForm__group--grow js-taskPanel js-attachmentsPanel" data-panel="attachments" hidden>
+                <div class="attachments js-attachments"></div>
+            </div>
+            <div class="taskForm__group taskForm__group--grow js-taskPanel" data-panel="activity" hidden>
+                <ul class="taskForm__logList js-taskLogList"></ul>
+                <p class="taskForm__logEmpty js-taskLogEmpty">Nothing logged yet.</p>
+            </div>
+            </div>
+            <div class="taskForm__col taskForm__col--side">
+            <div class="taskForm__group">
+                <label class="taskForm__priorityToggle">
+                    <input type="checkbox" class="js-taskPriority" />
+                    <svg-icon icon="star" size="20"></svg-icon>
+                    <span>Priority task</span>
+                </label>
+            </div>
+
+            <div class="taskForm__group">
+                <label>Size</label>
+                <div class="taskForm__pointsSelector js-pointsPills">
+                    <!-- Point pills rendered dynamically by JS -->
+                </div>
+            </div>
+
+            <div class="taskForm__group">
+                <label>Epic</label>
+                <div class="taskForm__epicSelector js-epicPills">
+                    <!-- Epic pills rendered dynamically by JS -->
+                </div>
+            </div>
+
+            <div class="taskForm__group">
+                <label>Category</label>
+                <div class="taskForm__categorySelector js-categoryPills">
+                    <!-- Category pills rendered dynamically by JS -->
+                </div>
+            </div>
+
+            <!-- Schedule: Deadline + Snooze. Collapsed by default — it is the
+                 least-used section and was taking most of the column. -->
+            <details class="taskForm__group taskForm__scheduleSection js-scheduleDetails">
+                <summary class="taskForm__scheduleSummary">
+                    Schedule<span class="taskForm__scheduleHint js-scheduleSummaryHint"></span>
+                </summary>
+
+                <!-- Deadline -->
+                <div class="taskForm__scheduleRow">
+                    <span class="taskForm__scheduleLabel">Deadline</span>
+                    <div class="taskForm__scheduleControls">
+                        <input type="datetime-local" class="taskForm__datetimeInput js-taskDeadline" />
+                        <button type="button" class="taskForm__clearBtn js-clearDeadline">Clear</button>
+                    </div>
+                    <div class="taskForm__quickBtns">
+                        <button type="button" class="taskForm__quickBtn js-quickDeadline" data-offset="+1h">+1h</button>
+                        <button type="button" class="taskForm__quickBtn js-quickDeadline" data-offset="+3h">+3h</button>
+                        <button type="button" class="taskForm__quickBtn js-quickDeadline" data-offset="+1d">+1 day</button>
+                        <button type="button" class="taskForm__quickBtn js-quickDeadline" data-offset="morning">Next morning</button>
+                        <button type="button" class="taskForm__quickBtn js-quickDeadline" data-offset="monday">Next Monday</button>
+                    </div>
+                    <div class="taskForm__timeHint js-deadlineHint"></div>
+                </div>
+
+                <!-- Snooze -->
+                <div class="taskForm__scheduleRow">
+                    <span class="taskForm__scheduleLabel">Snooze until</span>
+                    <div class="taskForm__scheduleControls">
+                        <input type="datetime-local" class="taskForm__datetimeInput js-taskSnooze" />
+                        <button type="button" class="taskForm__clearBtn js-clearSnooze">Clear</button>
+                    </div>
+                    <div class="taskForm__quickBtns">
+                        <button type="button" class="taskForm__quickBtn js-quickSnooze" data-offset="+1h">+1h</button>
+                        <button type="button" class="taskForm__quickBtn js-quickSnooze" data-offset="+3h">+3h</button>
+                        <button type="button" class="taskForm__quickBtn js-quickSnooze" data-offset="+1d">+1 day</button>
+                        <button type="button" class="taskForm__quickBtn js-quickSnooze" data-offset="morning">Next morning</button>
+                        <button type="button" class="taskForm__quickBtn js-quickSnooze" data-offset="monday">Next Monday</button>
+                    </div>
+                    <div class="taskForm__timeHint js-snoozeHint"></div>
+                </div>
+            </details>
+
+            </div><!-- /taskForm__col--side -->
+            </div><!-- /taskForm__grid -->
+
+            <div class="modal__actions js-taskModalActions">
+                <!-- Buttons are now dynamically inserted by app.js -->
+            </div>
+        </form>
+    </modal-dialog>
+
+    <!-- Reports Modal -->
+    <!-- Quick capture — global one-line capture bar (shortcut: c) -->
+    <quick-capture class="js-quickCapture"></quick-capture>
+
+    <!-- Attachment viewer — full-size image / PDF / text preview -->
+    <modal-dialog class="js-attachmentModal" size="large">
+        <h2 slot="title" class="js-attachmentModalTitle"></h2>
+        <div class="attachmentViewer js-attachmentViewer">
+            <div class="attachmentViewer__body js-attachmentViewerBody"></div>
+            <div class="modal__actions">
+                <div class="modal__actionsRight">
+                    <a class="btn --secondary js-attachmentOpen" href="#" target="_blank" rel="noopener">Open in new tab</a>
+                    <a class="btn --secondary js-attachmentDownload" href="#" download>Download</a>
+                    <custom-button label="Close" class="js-viewerClose"></custom-button>
+                </div>
+            </div>
+        </div>
+    </modal-dialog>
+
+    <modal-dialog class="js-reportsModal" size="large">
+        <span slot="title">Reports</span>
+        <div class="reportsView js-reportsContainer">
+            <!-- Reports list or single report view will be rendered here -->
+        </div>
+    </modal-dialog>
+
+    <!-- Archived Tasks Modal -->
+
+    <!-- Shared Confirmation Modal — generic, driven entirely by
+         openConfirmDialog() in modals.js. Every confirmable action reuses
+         this one dialog: pass copy, await a boolean. Do not add another. -->
+    <!-- Plain-text viewer. Used for the assistant's memory as Markdown: the
+         JSON file is the source of truth, but a profile is something you read
+         to check it is right. -->
+    <modal-dialog class="js-markdownModal" size="large">
+        <span slot="title">Markdown</span>
+        <pre class="markdownView js-markdownContainer"></pre>
+    </modal-dialog>
+
+    <modal-dialog class="js-confirmModal" size="small">
+        <span slot="title" class="js-confirmTitle">Are you sure?</span>
+        <div class="confirmDialog">
+            <p class="confirmDialog__message js-confirmMessage"></p>
+            <div class="confirmDialog__actions">
+                <button type="button" class="btn --cancel js-confirmCancel">Cancel</button>
+                <button type="button" class="btn --delete js-confirmAccept js-modalDefault">Confirm</button>
+            </div>
+        </div>
+    </modal-dialog>
+
+    <!-- Epic Delete Confirmation Modal -->
+    <modal-dialog class="js-epicConfirmModal" size="small">
+        <span slot="title">Delete Epic</span>
+        <div class="confirmDialog">
+            <p class="confirmDialog__message js-epicConfirmMessage">Are you sure?</p>
+            <div class="confirmDialog__actions">
+                <button type="button" class="btn --cancel js-epicConfirmCancel">Cancel</button>
+                <button type="button" class="btn --delete js-epicConfirmDelete">Delete</button>
+            </div>
+        </div>
+    </modal-dialog>
+
+    <!-- Manage Epics Modal -->
+
+    <!-- Manage Categories Modal -->
+
+    <!-- Category Delete Confirmation Modal -->
+    <modal-dialog class="js-categoryConfirmModal" size="small">
+        <span slot="title">Delete Category</span>
+        <div class="confirmDialog">
+            <p class="confirmDialog__message js-categoryConfirmMessage">Are you sure?</p>
+            <div class="confirmDialog__actions">
+                <button type="button" class="btn --cancel js-categoryConfirmCancel">Cancel</button>
+                <button type="button" class="btn --delete js-categoryConfirmDelete">Delete</button>
+            </div>
+        </div>
+    </modal-dialog>
+
+    <!-- Edit Checklist Modal -->
+
+    <!-- Manage Profiles Modal -->
+
+    <!-- Profile Delete Confirmation Modal -->
+    <modal-dialog class="js-profileConfirmModal" size="small">
+        <span slot="title">Delete Profile</span>
+        <div class="confirmDialog">
+            <p class="confirmDialog__message js-profileConfirmMessage">Are you sure?</p>
+            <div class="confirmDialog__actions">
+                <button type="button" class="btn --cancel js-profileConfirmCancel">Cancel</button>
+                <button type="button" class="btn --delete js-profileConfirmDelete">Delete</button>
+            </div>
+        </div>
+    </modal-dialog>
+
+    <!-- Import Backup Confirmation (config page → General → Your Data) -->
+    <modal-dialog class="js-backupImportConfirmModal" size="small">
+        <span slot="title">Import Backup</span>
+        <div class="confirmDialog">
+            <p class="confirmDialog__message js-backupImportConfirmMessage">Are you sure?</p>
+            <div class="confirmDialog__actions">
+                <button type="button" class="btn --cancel js-backupImportConfirmCancel">Cancel</button>
+                <button type="button" class="btn --delete js-backupImportConfirmReplace">Replace everything</button>
+            </div>
+        </div>
+    </modal-dialog>
+
+    <!-- Board Configuration Modal -->
+
+    <!-- General Configuration Modal -->
+    <modal-dialog class="js-generalConfigModal">
+        <span slot="title">General Configuration</span>
+        <div class="generalConfig">
+            <p class="generalConfig__hint">Settings are saved per profile.</p>
+
+            <!-- Interface Visibility -->
+            <div class="generalConfig__section">
+                <h4 class="generalConfig__sectionTitle">Interface Visibility</h4>
+                <div class="generalConfig__options">
+                    <label class="generalConfig__option">
+                        <input type="checkbox" class="js-showDailyChecklist">
+                        <span>Show Daily Checklist</span>
+                    </label>
+                    <label class="generalConfig__option">
+                        <input type="checkbox" class="js-showNotes">
+                        <span>Show Notes</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Snoozed Tasks -->
+            <div class="generalConfig__section">
+                <h4 class="generalConfig__sectionTitle">Snoozed Tasks Display</h4>
+                <div class="generalConfig__options">
+                    <label class="generalConfig__option">
+                        <input type="radio" name="snoozeVisibility" value="hidden" class="js-snoozeHidden">
+                        <span>Hidden — use "Show Snoozed" button to reveal</span>
+                    </label>
+                    <label class="generalConfig__option">
+                        <input type="radio" name="snoozeVisibility" value="transparent" class="js-snoozeTransparent">
+                        <span>Semi-transparent (50% opacity, always visible)</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Deadline Thresholds -->
+            <div class="generalConfig__section">
+                <h4 class="generalConfig__sectionTitle">Deadline Urgency Thresholds</h4>
+                <p class="generalConfig__hint">Deadline chip changes color when the task is due within these hours.</p>
+                <div class="generalConfig__thresholds">
+                    <div class="generalConfig__thresholdRow">
+                        <span class="generalConfig__thresholdLabel --urgent">Urgent (red)</span>
+                        <input type="number" class="js-deadlineUrgentHours" min="1" max="999" />
+                        <span>hours</span>
+                    </div>
+                    <div class="generalConfig__thresholdRow">
+                        <span class="generalConfig__thresholdLabel --warning">Warning (yellow)</span>
+                        <input type="number" class="js-deadlineWarningHours" min="1" max="999" />
+                        <span>hours</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal__actions">
+                <div class="modal__actionsRight">
+                    <button type="button" class="btn --cancel js-generalConfigCancel">Cancel</button>
+                    <button type="button" class="btn --save js-generalConfigSave">Save</button>
+                </div>
+            </div>
+        </div>
+    </modal-dialog>
+
+    <!-- Column Delete Confirmation Modal -->
+    <modal-dialog class="js-columnConfirmModal" size="small">
+        <span slot="title">Delete Column</span>
+        <div class="confirmDialog">
+            <p class="confirmDialog__message js-columnConfirmMessage">Are you sure?</p>
+            <div class="confirmDialog__actions">
+                <button type="button" class="btn --cancel js-columnConfirmCancel">Cancel</button>
+                <button type="button" class="btn --delete js-columnConfirmDelete">Delete</button>
+            </div>
+        </div>
+    </modal-dialog>
+
+    <!-- AI Configuration Modal -->
+
+    <!-- Toast Notifications -->
+    <!-- Keyboard Shortcuts Help Modal (opened with "?") -->
+    <modal-dialog class="js-shortcutsModal">
+        <h2 slot="title">Keyboard Shortcuts</h2>
+        <div class="shortcutsHelp">
+            <h3 class="shortcutsHelp__group">Everywhere</h3>
+            <div class="shortcutsHelp__row">
+                <span class="shortcutsHelp__keys"><kbd>g</kbd> then <kbd>b</kbd> <kbd>d</kbd> <kbd>l</kbd> <kbd>a</kbd> <kbd>r</kbd> <kbd>i</kbd> <kbd>c</kbd></span>
+                <span>Go to Board / Dashboard / Backlog / Archive / Reports / AI / Config</span>
+            </div>
+            <div class="shortcutsHelp__row">
+                <span class="shortcutsHelp__keys"><kbd>?</kbd></span>
+                <span>Show this help</span>
+            </div>
+            <div class="shortcutsHelp__row">
+                <span class="shortcutsHelp__keys"><kbd>c</kbd></span>
+                <span>Quick capture — jot a note, it gets filed for you</span>
+            </div>
+            <div class="shortcutsHelp__row">
+                <span class="shortcutsHelp__keys"><kbd>a</kbd></span>
+                <span>Toggle the assistant dock</span>
+            </div>
+            <div class="shortcutsHelp__row">
+                <span class="shortcutsHelp__keys"><kbd>Esc</kbd></span>
+                <span>Close modals and panels</span>
+            </div>
+            <h3 class="shortcutsHelp__group">Board</h3>
+            <div class="shortcutsHelp__row">
+                <span class="shortcutsHelp__keys"><kbd>n</kbd></span>
+                <span>Add a new task</span>
+            </div>
+            <div class="shortcutsHelp__row">
+                <span class="shortcutsHelp__keys"><kbd>j</kbd> / <kbd>k</kbd> or <kbd>↓</kbd> / <kbd>↑</kbd></span>
+                <span>Focus next / previous card</span>
+            </div>
+            <div class="shortcutsHelp__row">
+                <span class="shortcutsHelp__keys"><kbd>h</kbd> / <kbd>l</kbd> or <kbd>←</kbd> / <kbd>→</kbd></span>
+                <span>Focus card in adjacent column</span>
+            </div>
+            <div class="shortcutsHelp__row">
+                <span class="shortcutsHelp__keys"><kbd>Enter</kbd></span>
+                <span>Open the focused card</span>
+            </div>
+            <div class="shortcutsHelp__row">
+                <span class="shortcutsHelp__keys"><kbd>⌘/Ctrl</kbd> + <kbd>←</kbd> / <kbd>→</kbd></span>
+                <span>Move the focused card to the adjacent column</span>
+            </div>
+        </div>
+    </modal-dialog>
+
+    <toast-notification class="js-toaster"></toast-notification>
+
+    <script type="module" src="components/app-welcome/app-welcome.js"></script>
+    <script type="module" src="components/profile-selector/profile-selector.js"></script>
+    <script type="module" src="components/nav-sidebar/nav-sidebar.js"></script>
+    <script type="module" src="components/svg-icon/svg-icon.js"></script>
+    <script type="module" src="components/custom-picker/custom-picker.js"></script>
+    <script type="module" src="components/toast-notification/toast-notification.js"></script>
+    <script type="module" src="components/button/button.js"></script>
+    <script type="module" src="components/task-card/task-card.js"></script>
+    <script type="module" src="components/modal-dialog/modal-dialog.js"></script>
+    <script type="module" src="components/quick-capture/quick-capture.js"></script>
+    <script type="module" src="components/assistant-dock/assistant-dock.js"></script>
+    <script type="module" src="components/daily-checklist/daily-checklist.js"></script>
+    <script type="module" src="components/notes-widget/notes-widget.js"></script>
+    <script type="module" src="components/kanban-column/kanban-column.js"></script>
+    <!-- list-header / archive-row / backlog-row / ai-staged-row are sub-page
+         only — their page modules import them lazily, so the board cold start
+         doesn't pay for them -->
+    <script type="module" src="app.js"></script>
+</body>
+</html>

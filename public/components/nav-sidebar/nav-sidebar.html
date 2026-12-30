@@ -1,0 +1,49 @@
+<nav class="navSidebar__rail" aria-label="Main navigation">
+    <div class="navSidebar__nav">
+        <a class="navSidebar__item js-navItem" data-page="board" href="/" title="Board">
+            <svg-icon icon="house" size="18"></svg-icon>
+            <span class="navSidebar__tooltip">Board</span>
+        </a>
+        <a class="navSidebar__item js-navItem" data-page="dashboard" href="/" title="Dashboard">
+            <svg-icon icon="layers" size="18"></svg-icon>
+            <span class="navSidebar__tooltip">Dashboard</span>
+        </a>
+        <a class="navSidebar__item js-navItem" data-page="backlog" href="/" title="Backlog">
+            <svg-icon icon="inbox" size="18"></svg-icon>
+            <span class="navSidebar__tooltip">Backlog</span>
+        </a>
+        <a class="navSidebar__item js-navItem" data-page="archive" href="/" title="Archive">
+            <svg-icon icon="box-seam" size="18"></svg-icon>
+            <span class="navSidebar__tooltip">Archive</span>
+        </a>
+        <a class="navSidebar__item js-navItem" data-page="reports" href="/" title="Reports">
+            <svg-icon icon="journal-arrow-down" size="18"></svg-icon>
+            <span class="navSidebar__tooltip">Reports</span>
+        </a>
+        <div class="navSidebar__spacer"></div>
+        <button class="navSidebar__item js-panelBtn" type="button" title="Notes &amp; Checklist">
+            <svg-icon icon="list-check" size="18"></svg-icon>
+            <span class="navSidebar__tooltip">Notes &amp; Checklist</span>
+        </button>
+    </div>
+    <div class="navSidebar__footer">
+        <button class="navSidebar__item js-themeToggle" type="button" title="Switch to dark mode" aria-label="Switch to dark mode">
+            <svg-icon icon="moon" size="18"></svg-icon>
+            <span class="navSidebar__tooltip">Switch to dark mode</span>
+        </button>
+        <a class="navSidebar__item js-navItem" data-page="design-system" href="/" title="Design System">
+            <svg-icon icon="sliders" size="18"></svg-icon>
+            <span class="navSidebar__tooltip">Design System</span>
+        </a>
+        <a class="navSidebar__item js-navItem" data-page="config" href="/" title="Configuration">
+            <svg-icon icon="gear" size="18"></svg-icon>
+            <span class="navSidebar__tooltip">Config</span>
+        </a>
+    </div>
+</nav>
+
+<!-- Slide-out panel (checklist + notes) — sits behind the rail, over main content -->
+<div class="navSidebar__panelBackdrop js-panelBackdrop"></div>
+<aside class="navSidebar__slidePanel js-slidePanel" aria-label="Checklist and notes">
+    <slot></slot>
+</aside>

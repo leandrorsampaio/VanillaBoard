@@ -1,0 +1,262 @@
+:host {
+    display: block;
+    background: var(--color-bg-primary);
+    border-left: 1px solid var(--color-border);
+    border-right: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--color-border);
+}
+
+:host(:last-of-type) {
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+
+/* ---- Row Header ---- */
+.archiveRow__header {
+    display: flex;
+    align-items: center;
+    padding: 0 var(--space-12);
+    min-height: 44px;
+    cursor: pointer;
+    transition: background-color 0.1s;
+}
+
+.archiveRow__header:hover {
+    background-color: var(--color-bg-tertiary);
+}
+
+/* ---- Columns (same flex weights as list-header) ---- */
+.archiveRow__col {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    min-width: 0;
+    overflow: hidden;
+}
+
+.archiveRow__col--title {
+    flex: var(--archive-col-title, 4);
+}
+
+.archiveRow__col--epic {
+    flex: var(--archive-col-epic, 1.5);
+}
+
+.archiveRow__col--category {
+    flex: var(--archive-col-category, 1.5);
+}
+
+.archiveRow__col--date {
+    flex: var(--archive-col-date, 1);
+    font-size: var(--text-md);
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+}
+
+.archiveRow__col--actions {
+    flex: 0 0 var(--archive-col-actions, 104px);
+    justify-content: flex-end;
+    gap: var(--space-4);
+}
+
+/* ---- Title ---- */
+.archiveRow__star {
+    color: var(--color-accent-warning);
+    font-size: var(--text-md);
+    flex-shrink: 0;
+}
+
+.archiveRow__title {
+    font-size: var(--text-lg);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ---- Epic pill ---- */
+.archiveRow__epicPill {
+    display: inline-block;
+    padding: var(--space-2) var(--space-8);
+    border-radius: 10px;
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+    --epic-fill: color-mix(in srgb, var(--epic-color, currentColor), #fff var(--epic-lighten, 0%));
+    color: var(--epic-fill);
+    background: color-mix(in srgb, var(--epic-fill) var(--epic-tint, 12%), transparent);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+/* ---- Category ---- */
+.archiveRow__categoryIcon {
+    font-size: var(--text-md);
+    flex-shrink: 0;
+}
+
+.archiveRow__categoryName {
+    font-size: var(--text-md);
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ---- Buttons ---- */
+.archiveRow__restoreBtn {
+    padding: var(--space-4) var(--space-10);
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-medium);
+    font-family: inherit;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-primary);
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    transition: background-color 0.1s, border-color 0.1s, color 0.1s;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.archiveRow__restoreBtn:hover {
+    background: var(--color-accent-primary);
+    border-color: var(--color-accent-primary);
+    color: var(--color-text-on-accent);
+}
+
+.archiveRow__expandBtn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+    color: var(--color-text-tertiary);
+    flex-shrink: 0;
+    transition: background-color 0.1s, color 0.1s;
+}
+
+.archiveRow__expandBtn:hover {
+    background: var(--color-bg-tertiary);
+    color: var(--color-text-secondary);
+}
+
+.archiveRow__chevron {
+    font-size: var(--text-xs);
+    transition: transform 0.15s;
+    display: inline-block;
+}
+
+.archiveRow__chevron.--open {
+    transform: rotate(180deg);
+}
+
+/* ---- Expanded Panel ---- */
+.archiveRow__panel[hidden] {
+    display: none;
+}
+
+.archiveRow__panel {
+    display: block;
+}
+
+.archiveRow__panelInner {
+    padding: var(--space-12) var(--space-16) 14px;
+    border-top: 1px solid var(--color-border);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-10);
+}
+
+.archiveRow__desc {
+    font-size: var(--text-md);
+    color: var(--color-text-secondary);
+    line-height: 1.6;
+    white-space: pre-wrap;
+}
+
+.archiveRow__meta {
+    font-size: var(--text-base);
+    color: var(--color-text-tertiary);
+    display: flex;
+    gap: var(--space-16);
+}
+
+.archiveRow__logSection {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.archiveRow__logTitle {
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--color-text-tertiary);
+    margin-bottom: var(--space-4);
+}
+
+.archiveRow__logEntry {
+    font-size: var(--text-base);
+    color: var(--color-text-secondary);
+    padding: 3px 0;
+    border-bottom: 1px solid var(--color-bg-tertiary);
+}
+
+.archiveRow__logEntry:last-child {
+    border-bottom: none;
+}
+
+.archiveRow__logDate {
+    color: var(--color-text-tertiary);
+    font-size: var(--text-sm);
+    margin-right: var(--space-6);
+}
+
+/* Attachments in the expanded panel — read-only download links */
+.archiveRow__attachments {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-8, 8px);
+    margin-top: var(--space-8, 8px);
+}
+
+.archiveRow__attachments:empty {
+    display: none;
+}
+
+.archiveRow__attachmentsTitle {
+    color: var(--color-text-tertiary, #9ca3af);
+    font-size: var(--text-sm, 11px);
+    font-weight: var(--font-weight-medium, 500);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.archiveRow__attachment {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--space-6, 6px);
+    padding: 2px var(--space-8, 8px);
+    border: 1px solid var(--color-border, #e5e7eb);
+    border-radius: var(--radius-sm, 4px);
+    color: var(--color-accent-primary, #1a73e8);
+    font-size: var(--text-base, 12px);
+    text-decoration: none;
+}
+
+.archiveRow__attachment:hover {
+    background: var(--color-bg-tertiary, #f3f4f6);
+}
+
+.archiveRow__attachmentSize {
+    color: var(--color-text-tertiary, #9ca3af);
+    font-size: var(--text-sm, 11px);
+}

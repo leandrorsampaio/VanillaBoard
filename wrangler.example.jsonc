@@ -1,0 +1,40 @@
+// Cloudflare deployment — see "Deploy to Cloudflare" in README.md.
+// Copy this file to wrangler.jsonc (gitignored: it holds your own deployment's
+// values) and fill it in. Local use needs none of this.
+{
+	"$schema": "https://unpkg.com/wrangler/config-schema.json",
+	"name": "vanilla-board",
+	"main": "worker.js",
+	"compatibility_date": "2026-11-01",
+	// server.js and lib/ are Node modules (fs, path, Buffer); this flag lets
+	// them load on Workers. On by default from 2026-08-04, listed to be plain.
+	"compatibility_flags": ["nodejs_compat"],
+
+	// Optional: serve the app on a domain in your Cloudflare account, as well
+	// as the default *.workers.dev address. Uncomment and set the hostname.
+	// "routes": [{ "pattern": "vanilla-board.example.com", "custom_domain": true }],
+
+	// public/ is served as is: no /page.html → /page redirects. Every request
+	// reaches worker.js first, so nothing is served without the Access check.
+	"assets": {
+		"directory": "./public",
+		"binding": "ASSETS",
+		"run_worker_first": true,
+		"html_handling": "none"
+	},
+
+	// The one Durable Object that runs the app and keeps its documents, in
+	// SQLite storage (the only kind on the Workers Free plan).
+	"durable_objects": {
+		"bindings": [{ "name": "APP_SERVER", "class_name": "AppServer" }]
+	},
+	"exports": {
+		"AppServer": { "type": "durable-object", "storage": "sqlite" }
+	},
+
+	// Cloudflare Access. Both empty means every request gets a 403 page.
+	"vars": {
+		"ACCESS_TEAM_DOMAIN": "",	// https://<your-team>.cloudflareaccess.com
+		"ACCESS_AUD": ""			// the Access application's Audience (AUD) tag
+	}
+}

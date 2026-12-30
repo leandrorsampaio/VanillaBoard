@@ -1,0 +1,149 @@
+/* nav-sidebar component styles — permanent icon rail + slide-out panel */
+
+:host {
+    display: block;
+    width: 48px;
+    flex-shrink: 0;
+}
+
+/* ==========================================
+   Rail — fixed narrow column, always visible
+   ========================================== */
+.navSidebar__rail {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 48px;
+    background: var(--color-bg-primary, #ffffff);
+    border-right: 1px solid var(--color-border, #e5e7eb);
+    display: flex;
+    flex-direction: column;
+    z-index: 100;
+}
+
+/* Navigation links */
+.navSidebar__nav {
+    flex: 1;
+    padding: var(--space-12) var(--space-6);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    /* No overflow here: `overflow-y: auto` computes `overflow-x` to `auto` too,
+       and the absolutely-positioned tooltips (left: 100% + 8px) then create a
+       permanent horizontal scrollbar — they must be free to escape the rail. */
+}
+
+.navSidebar__spacer {
+    flex: 1;
+}
+
+.navSidebar__item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border: none;
+    background: transparent;
+    border-radius: var(--radius-md, 6px);
+    color: var(--color-text-tertiary, #9ca3af);
+    text-decoration: none;
+    transition: background 0.15s ease, color 0.15s ease;
+    cursor: pointer;
+}
+
+.navSidebar__item:hover {
+    background: var(--color-bg-tertiary, #f3f4f6);
+    color: var(--color-text-primary, #111827);
+}
+
+.navSidebar__item.--active {
+    background: rgba(var(--color-accent-primary-rgb), 0.10);
+    color: var(--color-accent-primary, #1a73e8);
+}
+
+/* Tooltip — appears on hover to the right of the icon */
+.navSidebar__tooltip {
+    position: absolute;
+    left: calc(100% + 8px);
+    top: 50%;
+    transform: translateY(-50%);
+    padding: var(--space-4) var(--space-10);
+    background: var(--color-bg-inverse);
+    color: var(--color-text-inverse);
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-medium);
+    font-family: var(--font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
+    border-radius: var(--radius-sm, 4px);
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.15s ease, visibility 0.15s ease;
+    z-index: 110;
+}
+
+.navSidebar__item:hover .navSidebar__tooltip {
+    opacity: 1;
+    visibility: visible;
+}
+
+/* ==========================================
+   Footer — config button + submenu
+   ========================================== */
+.navSidebar__footer {
+    padding: var(--space-6);
+    border-top: 1px solid var(--color-border, #e5e7eb);
+    position: relative;
+}
+
+/* ==========================================
+   Slide-out panel (checklist + notes)
+   Sits to the right of the rail, over main content
+   ========================================== */
+.navSidebar__panelBackdrop {
+    position: fixed;
+    top: 0;
+    left: var(--space-48);
+    right: 0;
+    bottom: 0;
+    background: rgba(var(--color-shadow-rgb), 0.15);
+    z-index: 98;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.2s ease, visibility 0.2s ease;
+}
+
+:host(.--panelOpen) .navSidebar__panelBackdrop {
+    opacity: 1;
+    visibility: visible;
+}
+
+.navSidebar__slidePanel {
+    position: fixed;
+    top: 0;
+    left: var(--space-48);
+    bottom: 0;
+    width: 530px;
+    background: var(--color-bg-secondary, #f8f9fa);
+    border-right: 1px solid var(--color-border, #e5e7eb);
+    padding: var(--space-24);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-24);
+    /* `hidden`, not `auto`: the notes section below grows to fill whatever the
+       checklist leaves, so the panel itself must not scroll — otherwise
+       "remaining height" is unbounded and the textarea can't resolve it. */
+    overflow: hidden;
+    z-index: 99;
+    transform: translateX(-110%);
+    transition: transform 0.25s ease;
+}
+
+:host(.--panelOpen) .navSidebar__slidePanel {
+    transform: translateX(0);
+}
+
+/* Slotted content is styled via `.sidebar__section` in styles.css */
