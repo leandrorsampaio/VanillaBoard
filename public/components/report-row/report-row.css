@@ -80,3 +80,37 @@
     border-color: var(--color-accent-error);
     color: var(--color-accent-error);
 }
+
+.reportRow__btn {
+    min-height: var(--control-height-sm, 28px);
+}
+
+/* Phone: the title gets its own line, the details share the next one. */
+@media (max-width: 720px) {
+    .reportRow__header {
+        flex-wrap: wrap;
+        gap: var(--space-4) var(--space-10);
+        padding: var(--space-12);
+    }
+
+    .reportRow__col {
+        flex: 0 1 auto;
+    }
+
+    .reportRow__col--title {
+        flex: 1 0 100%;
+    }
+
+    .reportRow__title {
+        white-space: normal;
+    }
+
+    .reportRow__col--date {
+        flex-shrink: 0;
+    }
+
+    .reportRow__col--actions {
+        flex: 0 0 auto;
+        margin-left: auto;
+    }
+}

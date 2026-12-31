@@ -179,3 +179,19 @@
         animation: confettiBurst 750ms var(--delay) cubic-bezier(0.12, 0.72, 0.32, 1) both;
     }
 }
+
+/* Phones and tablets: the board fills the screen and each column scrolls on its
+   own, so changing column never lands you below its last card. The board sets
+   the height (styles.css, "Phone and tablet"). */
+@media (max-width: 1180px) and (min-height: 501px) {
+    :host {
+        min-height: 0;
+    }
+
+    .column__list {
+        min-height: 0;
+        overscroll-behavior-y: contain;
+        /* Room to scroll the last card clear of the assistant button. */
+        padding-bottom: 88px;
+    }
+}

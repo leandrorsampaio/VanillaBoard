@@ -45,6 +45,7 @@
 
 .backlogRow__col--date {
     flex: var(--archive-col-date, 1);
+    min-width: 96px;
     font-size: var(--text-md);
     color: var(--color-text-secondary);
     white-space: nowrap;
@@ -142,4 +143,42 @@
 
 .backlogRow__attachments[hidden] {
     display: none;
+}
+
+.backlogRow__btn {
+    min-height: var(--control-height-sm, 28px);
+}
+
+/* Phone: the title gets its own line, the details share the next one. */
+@media (max-width: 720px) {
+    .backlogRow__header {
+        flex-wrap: wrap;
+        gap: var(--space-4) var(--space-10);
+        padding: var(--space-12);
+    }
+
+    .backlogRow__col {
+        flex: 0 1 auto;
+    }
+
+    .backlogRow__col:has(.backlogRow__epicPill:empty) {
+        display: none;
+    }
+
+    .backlogRow__col--title {
+        flex: 1 0 100%;
+    }
+
+    .backlogRow__title {
+        white-space: normal;
+    }
+
+    .backlogRow__col--date {
+        flex-shrink: 0;
+    }
+
+    .backlogRow__col--actions {
+        flex: 0 0 auto;
+        margin-left: auto;
+    }
 }

@@ -2,7 +2,7 @@
 
 :host {
     display: block;
-    width: 48px;
+    width: var(--nav-rail-width, 48px);
     flex-shrink: 0;
 }
 
@@ -14,7 +14,8 @@
     top: 0;
     left: 0;
     bottom: 0;
-    width: 48px;
+    width: var(--nav-rail-width, 48px);
+    box-sizing: border-box;
     background: var(--color-bg-primary, #ffffff);
     border-right: 1px solid var(--color-border, #e5e7eb);
     display: flex;
@@ -43,8 +44,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 36px;
-    height: 36px;
+    width: 100%;
+    height: var(--control-height-md, 36px);
     border: none;
     background: transparent;
     border-radius: var(--radius-md, 6px);
@@ -106,7 +107,7 @@
 .navSidebar__panelBackdrop {
     position: fixed;
     top: 0;
-    left: var(--space-48);
+    left: var(--nav-rail-width, 48px);
     right: 0;
     bottom: 0;
     background: rgba(var(--color-shadow-rgb), 0.15);
@@ -124,9 +125,10 @@
 .navSidebar__slidePanel {
     position: fixed;
     top: 0;
-    left: var(--space-48);
+    left: var(--nav-rail-width, 48px);
     bottom: 0;
-    width: 530px;
+    box-sizing: border-box;
+    width: min(530px, 100vw - var(--nav-rail-width, 48px));
     background: var(--color-bg-secondary, #f8f9fa);
     border-right: 1px solid var(--color-border, #e5e7eb);
     padding: var(--space-24);
@@ -147,3 +149,86 @@
 }
 
 /* Slotted content is styled via `.sidebar__section` in styles.css */
+
+
+/* Touch: no hover, so no tooltips, and nothing needs to escape the rail. It may
+   scroll instead, which a phone on its side needs. */
+@media (hover: none) {
+    .navSidebar__rail {
+        overflow-y: auto;
+    }
+
+    .navSidebar__tooltip {
+        display: none;
+    }
+}
+
+/* ==========================================
+   Phone — the rail becomes a bar at the bottom, within reach of a thumb, and
+   the tooltips become labels.
+   ========================================== */
+@media (max-width: 720px) {
+    .navSidebar__rail {
+        top: auto;
+        right: 0;
+        width: auto;
+        height: var(--nav-bar-height);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        flex-direction: row;
+        overflow: visible;
+        border-right: none;
+        border-top: 1px solid var(--color-border, #e5e7eb);
+    }
+
+    .navSidebar__nav {
+        flex: 6;
+        flex-direction: row;
+        gap: 0;
+        padding: 0;
+    }
+
+    .navSidebar__footer {
+        flex: 1;
+        padding: 0;
+        border-top: none;
+    }
+
+    .navSidebar__spacer,
+    .navSidebar__item--wideOnly {
+        display: none;
+    }
+
+    .navSidebar__item {
+        flex: 1;
+        min-width: 0;
+        height: 100%;
+        flex-direction: column;
+        gap: var(--space-4);
+        border-radius: 0;
+        color: var(--color-text-secondary, #4b5563);
+    }
+
+    .navSidebar__item.--active {
+        background: none;
+    }
+
+    .navSidebar__tooltip {
+        display: block;
+        position: static;
+        transform: none;
+        padding: 0;
+        background: none;
+        color: inherit;
+        font-size: var(--text-xs, 10px);
+        opacity: 1;
+        visibility: visible;
+    }
+
+    .navSidebar__slidePanel {
+        width: 100vw;
+        bottom: var(--nav-bar-height);
+        padding: var(--space-16);
+        gap: var(--space-16);
+        border-right: none;
+    }
+}

@@ -1,6 +1,6 @@
 # SPEC — Project Specification
 
-**Version:** 2.67.0
+**Version:** 2.68.0
 **Last Updated:** 2026-11-12
 
 ---
@@ -107,6 +107,7 @@ A local web-based kanban task tracker used as a browser homepage. Features: drag
     │   ├── utils.js               # escapeHtml, getWeekNumber, formatDate, toCamelCase
     │   ├── state.js               # Centralized state + optimistic UI helpers
     │   ├── api.js                 # Pure HTTP functions, no side effects
+    │   ├── board-tabs.js          # Column tabs above the board on phones
     │   ├── filters.js             # Category, priority, epic filter logic
     │   ├── shortcuts.js           # Keyboard shortcuts — initShortcuts()
     │   ├── router.js              # Client-side path parser; parsePath(), buildPath()
@@ -130,7 +131,7 @@ A local web-based kanban task tracker used as a browser homepage. Features: drag
         ├── daily-checklist/
         ├── notes-widget/
         ├── kanban-column/
-        ├── nav-sidebar/           # Permanent icon-only navigation rail
+        ├── nav-sidebar/           # Navigation: icon rail; bottom bar on phones
         ├── custom-picker/         # Inline component (no .html/.css)
         ├── svg-icon/              # Inline component (no .html/.css)
         ├── list-header/           # Inline component — sortable column header for list pages
@@ -522,6 +523,7 @@ These are behaviors not evident from reading the code. Know these before making 
 - **Category filter** is a `<custom-picker type="list">` dropdown (same component as epic filter). Shows all categories with their icons. "All categories" clears the filter. Hidden when only the default "Non categorized" category exists. Single-select.
 - **Epic filter picker** always includes "All epics" as its first item (value `''`). Selecting it clears the active epic filter. `renderEpicFilter()` sets `pickerEl.value = activeEpicFilter || ''` so the picker always reflects current state.
 - **Clone Task:** the edit modal has a "Clone" button (indigo, `modifier="clone"`) between Cancel and Save. Clicking it calls `openCloneTaskModal()` which closes the edit modal and reopens in Add mode with all task fields copied except `log`; title is prefixed with `"(Clone) "`; snooze is copied only if still in the future. The resulting form submits as a new task creation.
+- **Column choice:** on the board, the task modal offers the board columns as pills. Changing it on an existing task saves the task and then calls `moveTask()`; on a new task it decides where the task is created. Hidden on the backlog page and for staged tasks. Clicking anywhere on a card opens it.
 - **Send to Backlog:** the edit modal has a "Backlog" button (slate grey, `modifier="backlog"`) between Clone and Update. Only shown for board tasks (not tasks already in the backlog column). Clicking it closes the modal, moves the task to the backlog column at position 0 via `moveTask()`, and shows a success toast. The server generates a log entry: `"Moved from 'X' to 'Backlog'"`.
 
 ### Modal keyboard & dismissal behaviour
@@ -673,6 +675,7 @@ Files attached to tasks. Metadata lives on the task object (`attachments[]`), by
 - **User-created themes (not built):** deliberately deferred — for a single-user local tool the curated set + the "add a `[data-theme]` block + `THEMES` entry" escape hatch covers the need without a theme-editor's maintenance/contrast-footgun cost. See FUTURE.md.
 
 ### Navigation & Routing
+- **Phone and tablet** (`styles.css`, last section). Two widths and one input type, the same in every file: `max-width: 720px` (phone), `max-width: 1180px` (tablet), `pointer: coarse` (finger). Tokens carry most of it into the Shadow DOM: `--nav-rail-width` and `--nav-bar-height` (the rail becomes a bottom bar on phones; anything fixed positions itself from these), `--control-height-*` (40 / 44 / 48px for a finger), and `--text-field` (16px, because iOS zooms into smaller fields). Up to 1180px wide the board fills the screen and each column scrolls on its own, except on a phone held sideways. On phones one column fills the width and swiping snaps to the next; `board-tabs.js` shows which column you are in. Non-small dialogs are full-screen on phones, and the task form's buttons stick to the bottom at every width.
 - **`<nav-sidebar>`** is a permanent icon-only navigation rail (left side), present on every page. It contains the page links, a toggle button for a slide-out panel holding the checklist/notes (slotted light DOM; panel closes on backdrop click or ESC), the gear link to the config page, and a footer link to the internal design-system page.
 - **The slide-out panel's card chrome lives in `styles.css`, not in `nav-sidebar.css`.** The checklist/notes elements are slotted, so they belong to the *document* tree — and normal declarations from the outer tree beat the shadow tree **regardless of specificity**. `::slotted(*) { padding: … }` therefore loses to the global `* { padding: 0 }` reset, which is how the cards shipped with zero padding until v2.41.1. Style them via `.sidebar__section` in `styles.css`. For the same reason, never set `display` on that rule: it would override each component's own `:host` display (`notes-widget` is a flex column).
 - **Client-side routing** via `router.js`: `parsePath()` reads `window.location.pathname` → `{ alias, page }`. Valid sub-pages: `dashboard`, `backlog`, `archive`, `reports`, `ai`, `config`, `design-system`. Anything else defaults to `board`.

@@ -2,7 +2,7 @@
     background: var(--color-bg-primary);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
-    cursor: grab;
+    cursor: pointer;
     transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s;
     position: relative;
     display: flex;
@@ -329,4 +329,16 @@
    lands on. The board stays readable; it just isn't the subject. */
 :host([data-preview="idle"]) {
     opacity: 0.4;
+}
+
+/* Touch: tapping the card opens it, so the hover-only button would just flash. */
+@media (hover: none) {
+    .taskCard__editBtn {
+        display: none;
+    }
+
+    .taskCard__previewBtn {
+        width: var(--control-height-sm);
+        height: var(--control-height-sm);
+    }
 }

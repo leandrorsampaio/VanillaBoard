@@ -67,7 +67,7 @@ Machine-readable reference for every UI element, interaction pattern, and visual
 
 ## 2. Navigation Rail (`<nav-sidebar>`)
 
-Shadow DOM component. **Permanent icon-only rail** on the left edge, present on every page. The old slide-over overlay + config submenu pattern was replaced (v2.37) — the rail is always visible and the board content sits beside it.
+Shadow DOM component. **Permanent icon-only rail** on the left edge, present on every page. The old slide-over overlay + config submenu pattern was replaced (v2.37) — the rail is always visible and the board content sits beside it. On phones it is a bar at the bottom, and the tooltips become labels.
 
 ### 2.1 Anatomy
 
@@ -413,11 +413,7 @@ Default landing page. Two-column grid layout.
     <kanban-column> x N          ← one per non-backlog column (default: 4)
 ```
 
-**Responsive behaviour:**
-- >= 2000px: sidebar 560px, 28px column gaps
-- 1400-1999px: sidebar 560px, 16px gaps, smaller fonts
-- < 1400px: sidebar stacks above kanban, 2-column grid for columns
-- < 768px: single column
+**Responsive behaviour:** see section 11. On phones `.boardTabs` sits above the board: one tab per column with its card count.
 
 Board never shows backlog-flagged columns.
 
@@ -1013,14 +1009,14 @@ Grid of pill-shaped radio buttons. Selected pill: accent background. Only one ca
 
 ## 11. Responsive Breakpoints (Current)
 
-| Breakpoint | Layout Changes |
+| Query | Layout |
 |------------|---------------|
-| >= 2000px | Full: 560px sidebar + 4-column kanban grid, 28px gaps |
-| 1400-1999px | Compact: 560px sidebar + columns, 16px gaps, smaller fonts |
-| < 1400px | Stack: sidebar above kanban, 2-column grid for kanban |
-| < 768px | Single column kanban, simplified layout |
+| `min-width: 2000px` | 28px column gaps |
+| `max-width: 1180px` | Tablet: the board fills the screen, columns scroll on their own, at least 240px wide |
+| `max-width: 720px` | Phone: bottom bar, one column per screen with tabs, full-screen dialogs, stacked rows |
+| `pointer: coarse` | Finger, at any width: 40 / 44 / 48px controls, 16px fields |
 
-The designer should propose improved breakpoints. Desktop is primary. Mobile must be functional.
+Details: SPEC.md, "Phone and tablet".
 
 ---
 

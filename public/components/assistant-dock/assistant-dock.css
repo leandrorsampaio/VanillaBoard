@@ -133,8 +133,8 @@
 }
 
 .assistant__iconBtn {
-    width: 22px;
-    height: 22px;
+    width: var(--control-height-sm, 28px);
+    height: var(--control-height-sm, 28px);
     padding: 0;
     border: none;
     border-radius: var(--radius-sm, 4px);
@@ -467,7 +467,7 @@
 .assistant__input {
     flex: 1;
     box-sizing: border-box;
-    min-height: 34px;
+    min-height: var(--control-height-md, 36px);
     max-height: 120px;
     padding: var(--space-6, 6px) var(--space-8, 8px);
     border: 1px solid var(--color-border, #e5e7eb);
@@ -475,7 +475,7 @@
     background: var(--color-bg-primary, #fff);
     color: var(--color-text-primary, #111827);
     font-family: inherit;
-    font-size: var(--text-md, 13px);
+    font-size: var(--text-field, 14px);
     resize: none;
 }
 
@@ -490,6 +490,7 @@
 
 .assistant__sendBtn {
     flex-shrink: 0;
+    height: var(--control-height-md, 36px);
     padding: var(--space-6, 6px) var(--space-12, 12px);
     border: none;
     border-radius: var(--radius-md, 6px);
@@ -518,12 +519,13 @@
 @media (max-width: 720px) {
     :host {
         right: var(--space-12, 12px);
-        bottom: var(--space-12, 12px);
+        bottom: calc(var(--nav-bar-height, 0px) + var(--space-12, 12px));
     }
 
     .assistant__panel {
         width: calc(100vw - var(--space-24, 24px));
         height: 60vh;
         max-height: 60vh;
+        max-width: none;
     }
 }

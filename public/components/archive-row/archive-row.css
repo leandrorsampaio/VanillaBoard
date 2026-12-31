@@ -47,6 +47,7 @@
 
 .archiveRow__col--date {
     flex: var(--archive-col-date, 1);
+    min-width: 96px;
     font-size: var(--text-md);
     color: var(--color-text-secondary);
     white-space: nowrap;
@@ -130,8 +131,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
+    width: var(--control-height-sm, 28px);
     border: none;
     background: transparent;
     cursor: pointer;
@@ -259,4 +259,43 @@
 .archiveRow__attachmentSize {
     color: var(--color-text-tertiary, #9ca3af);
     font-size: var(--text-sm, 11px);
+}
+
+.archiveRow__restoreBtn,
+.archiveRow__expandBtn {
+    min-height: var(--control-height-sm, 28px);
+}
+
+/* Phone: the title gets its own line, the details share the next one. */
+@media (max-width: 720px) {
+    .archiveRow__header {
+        flex-wrap: wrap;
+        gap: var(--space-4) var(--space-10);
+        padding: var(--space-12);
+    }
+
+    .archiveRow__col {
+        flex: 0 1 auto;
+    }
+
+    .archiveRow__col:has(.archiveRow__epicPill:empty) {
+        display: none;
+    }
+
+    .archiveRow__col--title {
+        flex: 1 0 100%;
+    }
+
+    .archiveRow__title {
+        white-space: normal;
+    }
+
+    .archiveRow__col--date {
+        flex-shrink: 0;
+    }
+
+    .archiveRow__col--actions {
+        flex: 0 0 auto;
+        margin-left: auto;
+    }
 }

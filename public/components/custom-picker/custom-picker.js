@@ -119,7 +119,8 @@ class CustomPicker extends HTMLElement {
                     width: 100%;
                 }
                 :host([size="compact"]) .customPicker__trigger {
-                    padding: 6px 10px;
+                    height: var(--control-height-sm, 28px);
+                    padding: 0 10px;
                     font-size: 11px;
                     font-weight: 600;
                     min-width: auto;
@@ -290,6 +291,7 @@ class CustomPicker extends HTMLElement {
                     display: flex;
                     align-items: center;
                     gap: 10px;
+                    min-height: var(--control-height-sm, 28px);
                     padding: 8px 12px;
                     border: none;
                     background: none;

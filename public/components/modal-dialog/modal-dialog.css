@@ -88,8 +88,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 38px;
-    height: 38px;
+    width: var(--control-height-md, 36px);
+    height: var(--control-height-md, 36px);
     background: none;
     border: none;
     color: var(--color-text-tertiary, #9ca3af);
@@ -108,4 +108,30 @@
 
 .modal__body {
     padding: 0;
+}
+
+/* Phone: a dialog with a form in it takes the whole screen. Short questions
+   (size="small") stay a card, so they still read as a question. */
+@media (max-width: 720px) {
+    .modal__header {
+        padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16);
+    }
+
+    :host([size="small"]) .modal__content {
+        width: calc(100% - 32px);
+        max-width: none;
+    }
+
+    :host(:not([size="small"])) .modal__content {
+        width: 100%;
+        max-width: none;
+        height: 100%;
+        max-height: none;
+        border: none;
+        border-radius: 0;
+    }
+
+    :host(:not([size="small"])) .modal__header {
+        padding-top: calc(var(--space-8) + env(safe-area-inset-top, 0px));
+    }
 }

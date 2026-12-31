@@ -50,6 +50,7 @@ import {
     renderEpicFilter,
     handleEpicFilterChange
 } from './js/filters.js';
+import { initBoardTabs, setBoardTabCount } from './js/board-tabs.js';
 import {
     openAddTaskModal,
     openEditModal,
@@ -133,9 +134,14 @@ import {
 
         // Privacy (appContainer always in DOM)
         appContainer: document.querySelector('.js-appContainer'),
+        boardTabs: document.querySelector('.js-boardTabs'),
 
         // Epic pills in task modal
         epicPills: document.querySelector('.js-epicPills'),
+
+        // Column pills in task modal (board only)
+        columnGroup: document.querySelector('.js-columnGroup'),
+        columnPills: document.querySelector('.js-columnPills'),
 
         // Story point pills in task modal
         pointsPills: document.querySelector('.js-pointsPills'),
@@ -468,6 +474,7 @@ import {
 
             elements.kanban.appendChild(columnEl);
         });
+        initBoardTabs(elements.boardTabs, elements.appContainer, boardCols);
     }
 
     /**
@@ -509,6 +516,7 @@ import {
             .filter(t => t.status === columnId)
             .sort((a, b) => a.position - b.position);
         columnEl.renderTasks(columnTasks, createTaskCard);
+        setBoardTabCount(elements.boardTabs, columnId, columnTasks.length);
     }
 
     /**
@@ -1316,7 +1324,9 @@ import {
             renderColumnWithFilters,
             renderAllColumns,
             addTask,
-            updateTaskInState
+            updateTaskInState,
+            null,
+            moveTask
         );
 
         // Priority Filter
@@ -1463,6 +1473,7 @@ import {
             // Sidebar: set alias + active page for link hrefs and active state
             elements.navSidebar.setAttribute('alias', matchedProfile.alias);
             elements.navSidebar.setAttribute('page', page);
+            document.body.dataset.page = page;
 
             // Routing: show board or placeholder page
             if (page !== 'board') {

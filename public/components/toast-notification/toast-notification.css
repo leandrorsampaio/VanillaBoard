@@ -116,9 +116,9 @@
 }
 
 /* Responsive */
-@media (max-width: 768px) {
+@media (max-width: 720px) {
     :host {
-        bottom: var(--space-16);
+        bottom: calc(var(--nav-bar-height) + var(--space-16));
         right: var(--space-16);
         left: var(--space-16);
     }

@@ -50,6 +50,17 @@ class TaskCard extends HTMLElement {
             });
         }
 
+        // The whole card opens the task: there is no hover on a touch screen to
+        // reveal the Edit button. In preview mode a card is not editable.
+        this.addEventListener('click', () => {
+            if (this.dataset.preview) return;
+            this.dispatchEvent(new CustomEvent('request-edit', {
+                bubbles: true,
+                composed: true,
+                detail: { taskId: this.dataset.taskId }
+            }));
+        });
+
         this.shadowRoot.querySelector('.taskCard__editBtn').addEventListener('click', (e) => {
             e.stopPropagation();
             this.dispatchEvent(new CustomEvent('request-edit', {

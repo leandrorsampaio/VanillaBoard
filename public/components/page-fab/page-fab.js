@@ -26,8 +26,8 @@ class PageFab extends HTMLElement {
                     position: fixed;
                     /* Bottom-RIGHT is the assistant launcher's spot, and it is
                        present on every page, so the FAB sits on the left. */
-                    bottom: 32px;
-                    left: 32px;
+                    bottom: calc(var(--nav-bar-height) + var(--space-24));
+                    left: calc(var(--nav-rail-width) + var(--space-24));
                     z-index: 100;
                 }
                 button {

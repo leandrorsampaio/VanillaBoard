@@ -40,3 +40,20 @@
 .appWelcome__sep {
     opacity: 0.4;
 }
+
+@media (max-width: 720px) {
+    .appWelcome__title {
+        font-size: var(--text-2xl);
+    }
+
+    .appWelcome__dateInfo {
+        font-size: var(--text-md);
+        gap: var(--space-8);
+    }
+
+    /* The week number is the first thing to go when space is short. */
+    .appWelcome__weekday + .appWelcome__sep,
+    .appWelcome__week {
+        display: none;
+    }
+}

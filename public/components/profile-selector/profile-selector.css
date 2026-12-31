@@ -130,3 +130,10 @@
     color: var(--color-accent-primary, #1a73e8);
     background: rgba(var(--color-accent-primary-rgb), 0.08);
 }
+
+/* The initials say enough when the header is tight. */
+@media (max-width: 1024px) {
+    .profileSelector__name {
+        display: none;
+    }
+}

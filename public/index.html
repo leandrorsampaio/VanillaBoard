@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <base href="/">
     <title>Vanilla Board</title>
     <script>
@@ -72,6 +72,10 @@
                 </div>
             </div>
 
+            <!-- Phones show one column at a time: these say which, and jump to it.
+                 Filled by board-tabs.js, hidden by CSS on wider screens. -->
+            <nav class="boardTabs js-boardTabs" aria-label="Columns"></nav>
+
             <div class="appContainer js-appContainer">
                 <!-- Main Kanban Board — columns are created dynamically by app.js -->
                 <main class="kanban js-kanban"></main>
@@ -124,6 +128,14 @@
                     <svg-icon icon="star" size="20"></svg-icon>
                     <span>Priority task</span>
                 </label>
+            </div>
+
+            <!-- The way to move a task without dragging it. Board only. -->
+            <div class="taskForm__group js-columnGroup" hidden>
+                <label>Column</label>
+                <div class="taskForm__categorySelector js-columnPills">
+                    <!-- Column pills rendered dynamically by JS -->
+                </div>
             </div>
 
             <div class="taskForm__group">

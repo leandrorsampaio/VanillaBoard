@@ -110,7 +110,7 @@ export function renderTaskModalActions(isEditing, elements, onDelete, onSubmit, 
 
     if (isEditing) {
         const deleteBtn = document.createElement('custom-button');
-        deleteBtn.setAttribute('label', 'Delete Task');
+        deleteBtn.setAttribute('label', 'Delete');
         deleteBtn.setAttribute('modifier', 'delete');
         deleteBtn.addEventListener('click', onDelete);
         elements.taskModalActions.appendChild(deleteBtn);
@@ -246,6 +246,7 @@ export function openAddTaskModal(elements, onDelete, onSubmit) {
     setCategorySelection(DEFAULT_CATEGORY_ID);
     renderEpicPills(elements.epicPills, '');
     renderPointsPills(elements.pointsPills, null);
+    renderColumnPills(elements);
     renderTaskLog(elements, []);
 
     elements.taskDeadline.value       = '';
@@ -286,6 +287,7 @@ export function openEditModal(taskId, elements, onDelete, onSubmit, onClone, onS
     setCategorySelection(task.category || DEFAULT_CATEGORY_ID);
     renderEpicPills(elements.epicPills, task.epicId || '');
     renderPointsPills(elements.pointsPills, task.points ?? null);
+    renderColumnPills(elements, task.status);
 
     renderTaskLog(elements, task.log);
 
@@ -319,7 +321,8 @@ export function openEditModal(taskId, elements, onDelete, onSubmit, onClone, onS
     renderTaskModalActions(true, elements, onDelete, onSubmit, onClone, onSendToBacklog);
 
     elements.taskModal.open();
-    focusTaskTitle(elements.taskTitle);
+    // Not on a touch screen: see _focusInitial in modal-dialog.js.
+    if (!window.matchMedia('(pointer: coarse)').matches) focusTaskTitle(elements.taskTitle);
 }
 
 /**
@@ -347,6 +350,7 @@ export function openCloneTaskModal(taskId, elements, onDelete, onSubmit) {
     setCategorySelection(task.category || DEFAULT_CATEGORY_ID);
     renderEpicPills(elements.epicPills, task.epicId || '');
     renderPointsPills(elements.pointsPills, task.points ?? null);
+    renderColumnPills(elements, task.status);
     renderTaskLog(elements, []);
 
     // A clone is a brand-new task: it starts empty rather than sharing the
@@ -388,9 +392,11 @@ export function openCloneTaskModal(taskId, elements, onDelete, onSubmit) {
  * @param {Function} renderAllColumns - Function to render all columns
  * @param {Function} addTaskToState - Function to add task to state
  * @param {Function} updateTaskInState - Function to update task in state
+ * @param {string|null} [overrideColumnId] - Where new tasks go when the modal offers no column
+ * @param {Function|null} [moveTask] - (taskId, columnId, position), for a changed column
  * @returns {Function} The submit handler
  */
-export function createTaskFormSubmitHandler(elements, renderColumn, renderAllColumns, addTaskToState, updateTaskInState, overrideColumnId = null) {
+export function createTaskFormSubmitHandler(elements, renderColumn, renderAllColumns, addTaskToState, updateTaskInState, overrideColumnId = null, moveTask = null) {
     return async function handleTaskFormSubmit(e) {
         e.preventDefault();
 
@@ -400,6 +406,7 @@ export function createTaskFormSubmitHandler(elements, renderColumn, renderAllCol
         const category = getSelectedCategory();
         const epicId = getSelectedEpic();
         const points = getSelectedPoints();
+        const columnId = getSelectedColumn();
         const deadline    = elements.taskDeadline.value ? new Date(elements.taskDeadline.value).toISOString() : null;
         const snoozeUntil = elements.taskSnooze.value   ? new Date(elements.taskSnooze.value).toISOString()   : null;
 
@@ -416,6 +423,7 @@ export function createTaskFormSubmitHandler(elements, renderColumn, renderAllCol
             // UPDATE: Optimistic UI with rollback
             const previousTasks = createTasksSnapshot();
             const taskId = editingTaskId;
+            const previousColumnId = tasks.find(t => t.id === taskId)?.status;
 
             // Optimistic update
             updateTaskInState(taskId, { title, description, priority, category, epicId, points, deadline, snoozeUntil });
@@ -427,6 +435,9 @@ export function createTaskFormSubmitHandler(elements, renderColumn, renderAllCol
                 // Replace with server response (includes updated log, etc.)
                 updateTaskInState(taskId, updatedTask);
                 renderAllColumns();
+                // Its own request, after the save, so it lands in the task's log
+                // and has its own rollback.
+                if (moveTask && columnId && columnId !== previousColumnId) await moveTask(taskId, columnId, 0);
             } catch (error) {
                 // Rollback on failure
                 restoreTasksFromSnapshot(previousTasks);
@@ -436,7 +447,7 @@ export function createTaskFormSubmitHandler(elements, renderColumn, renderAllCol
             }
         } else {
             // CREATE: Optimistic UI with rollback
-            const defaultColumnId = overrideColumnId || columns[0]?.id || 'todo';
+            const defaultColumnId = overrideColumnId || columnId || columns[0]?.id || 'todo';
             const tempId = generateTempId();
             const tempTask = {
                 id: tempId,
@@ -886,6 +897,46 @@ export function getSelectedPoints() {
     return selected ? Number(selected.value) : null;
 }
 
+/**
+ * Renders the column choice in the task modal, using the category pill style.
+ * Board only: on the backlog page, Promote is what moves a task.
+ * @param {Object} elements - DOM element references
+ * @param {string} [selectedId] - Defaults to the first board column.
+ */
+function renderColumnPills(elements, selectedId) {
+    const { columnGroup, columnPills } = elements;
+    if (!columnGroup) return;
+    const boardColumns = document.body.dataset.page === 'board' ? columns.filter(c => !c.isBacklog) : [];
+    columnGroup.hidden = boardColumns.length === 0;
+    columnPills.innerHTML = '';
+
+    const selected = selectedId || boardColumns[0]?.id;
+    for (const col of boardColumns) {
+        const lbl = document.createElement('label');
+        lbl.className = 'taskForm__categoryPill';
+
+        const radio = document.createElement('input');
+        radio.type = 'radio';
+        radio.name = 'task-column';
+        radio.value = col.id;
+        radio.checked = col.id === selected;
+
+        const span = document.createElement('span');
+        span.textContent = col.name;
+
+        lbl.append(radio, span);
+        columnPills.appendChild(lbl);
+    }
+}
+
+/**
+ * Reads the chosen column from the task modal.
+ * @returns {string|null} null when the modal does not offer the choice
+ */
+function getSelectedColumn() {
+    return document.querySelector('input[name="task-column"]:checked')?.value || null;
+}
+
 export function getSelectedEpic() {
     const selected = document.querySelector('input[name="task-epic"]:checked');
     return (selected && selected.value) ? selected.value : null;
@@ -915,6 +966,7 @@ function _openStagedTaskForm(stagedTask, elements, titlePrefix, onSave) {
     setCategorySelection(stagedTask.category || DEFAULT_CATEGORY_ID);
     renderEpicPills(elements.epicPills, stagedTask.epicId || '');
     renderPointsPills(elements.pointsPills, stagedTask.points ?? null);
+    renderColumnPills(elements);
 
     renderTaskLog(elements, []);
 

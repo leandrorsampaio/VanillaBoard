@@ -102,6 +102,31 @@ class ListHeader extends HTMLElement {
                 flex: 0 0 var(--archive-col-actions, 104px);
                 justify-content: flex-end;
             }
+            .listHeader__col[data-col="completedDate"],
+            .listHeader__col[data-col="createdDate"] {
+                min-width: 96px;
+            }
+            /* Phone: rows stack, so there are no columns left to label. What
+               stays is the choice of sorting. */
+            @media (max-width: 720px) {
+                .listHeader {
+                    height: var(--control-height-sm, 28px);
+                    gap: 16px;
+                }
+                .listHeader__col[data-col] {
+                    flex: 0 1 auto;
+                    min-width: 0;
+                    height: 100%;
+                }
+                .listHeader__col:not(.--sortable) {
+                    display: none;
+                }
+                .listHeader:not(:has(.--sortable)) {
+                    height: 0;
+                    border-width: 1px 0 0;
+                    border-radius: 0;
+                }
+            }
         `;
 
         const colsHtml = this._columns.map(col => {

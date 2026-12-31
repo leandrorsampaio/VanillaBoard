@@ -156,7 +156,10 @@ class ModalDialog extends HTMLElement {
     _focusInitial() {
         const focusables = this._getFocusable();
         // Prefer the first slotted control over the shadow close button
-        const target = focusables[1] || focusables[0];
+        // On a touch screen the first real field would bring up the keyboard over
+        // the dialog, so focus stays on the close button.
+        const touch = window.matchMedia('(pointer: coarse)').matches;
+        const target = (!touch && focusables[1]) || focusables[0];
         if (target) target.focus();
     }
 

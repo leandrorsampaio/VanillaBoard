@@ -66,3 +66,11 @@
     background-color: var(--color-accent-error-strong);
     transform: translateY(-1px);
 }
+
+@media (max-width: 720px) {
+    .btn,
+    .btn[modifier="save"],
+    .btn[modifier="delete"] {
+        padding: 0 var(--space-12);
+    }
+}
