@@ -153,8 +153,9 @@ These are the CURRENT light-theme values — the designer should replace them en
 --color-text-primary: #111827
 --color-text-secondary: #4b5563
 --color-text-tertiary: #9ca3af
---color-accent-primary: #1a73e8  /* buttons, links */
---color-accent-primary-hover: #1557b0
+--color-accent-primary: #1a73e8  /* links, lines, focus */
+--color-accent-fill: #1a73e8  /* filled buttons; darker than primary in dark themes */
+--color-accent-fill-hover: #1557b0
 --color-accent-success: #10b981
 --color-accent-error: #ef4444
 --color-accent-warning: #f59e0b

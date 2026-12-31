@@ -24,7 +24,7 @@
     padding: 0;
     border: none;
     border-radius: var(--radius-pill);
-    background: var(--color-accent-primary, #1a73e8);
+    background: var(--color-accent-fill);
     color: var(--color-text-on-accent, #fff);
     box-shadow: var(--shadow-md, 0 4px 12px rgba(0, 0, 0, 0.1));
     cursor: pointer;
@@ -37,7 +37,7 @@
 }
 
 :host(.--open) .assistant__launcher {
-    background: var(--color-accent-primary-hover, #1557b0);
+    background: var(--color-accent-fill-hover);
 }
 
 /* Proposals waiting for review. Sits on the launcher so it is visible from
@@ -494,7 +494,7 @@
     padding: var(--space-4) var(--space-12);
     border: none;
     border-radius: var(--radius-md);
-    background: var(--color-accent-primary, #1a73e8);
+    background: var(--color-accent-fill);
     color: var(--color-text-on-accent, #fff);
     font-family: inherit;
     font-size: var(--text-small);

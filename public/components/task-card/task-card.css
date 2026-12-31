@@ -284,8 +284,8 @@
 }
 
 .taskCard__previewBtn.--accept:hover {
-    background: var(--color-accent-primary, #1a73e8);
-    border-color: var(--color-accent-primary, #1a73e8);
+    background: var(--color-accent-fill);
+    border-color: var(--color-accent-fill);
     color: var(--color-text-on-accent, #fff);
 }
 

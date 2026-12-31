@@ -35,7 +35,7 @@ class PageFab extends HTMLElement {
                     height: 48px;
                     border-radius: var(--radius-pill);
                     border: none;
-                    background: var(--color-accent-primary);
+                    background: var(--color-accent-fill);
                     color: var(--color-text-on-accent);
                     cursor: pointer;
                     display: flex;
@@ -46,7 +46,7 @@ class PageFab extends HTMLElement {
                     font-family: inherit;
                 }
                 button:hover {
-                    background: var(--color-accent-primary-hover);
+                    background: var(--color-accent-fill-hover);
                     transform: scale(1.08);
                 }
             </style>

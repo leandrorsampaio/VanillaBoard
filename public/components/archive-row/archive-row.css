@@ -127,8 +127,8 @@
 }
 
 .archiveRow__restoreBtn:hover {
-    background: var(--color-accent-primary);
-    border-color: var(--color-accent-primary);
+    background: var(--color-accent-fill);
+    border-color: var(--color-accent-fill);
     color: var(--color-text-on-accent);
 }
 

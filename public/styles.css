@@ -15,7 +15,8 @@
     --color-text-secondary: #4b5563;
     --color-text-tertiary: #626976;
     --color-accent-primary: #1a73e8;
-    --color-accent-primary-hover: #1557b0;
+    --color-accent-fill: #1a73e8;           /* blue with white text on it */
+    --color-accent-fill-hover: #1557b0;
     --color-accent-success: #10b981;
     --color-accent-error: #ef4444;
     --color-accent-warning: #f59e0b;
@@ -165,7 +166,10 @@
 
     /* Accents — lifted for legibility on dark; white text stays legible on them */
     --color-accent-primary: #3b82f6;
-    --color-accent-primary-hover: #5b9bff;
+    /* The lifted blue is for text and lines. Under white text it is too light
+       (3.7:1), so filled controls get a darker one (5.2:1). */
+    --color-accent-fill: #2563eb;
+    --color-accent-fill-hover: #1d4ed8;
     --color-accent-primary-rgb: 59, 130, 246;
     --color-accent-success: #34d399;
     --color-accent-success-rgb: 52, 211, 153;
@@ -387,12 +391,12 @@ body {
 }
 
 .toolbar__priorityBtn.--active {
-    background: var(--color-accent-primary);
+    background: var(--color-accent-fill);
     color: var(--color-text-on-accent);
 }
 
 .toolbar__priorityBtn.--active:hover {
-    background: var(--color-accent-primary-hover);
+    background: var(--color-accent-fill-hover);
 }
 
 .toolbar__divider {
@@ -423,12 +427,12 @@ body {
 }
 
 .toolbar__privacyBtn.--active {
-    background: var(--color-accent-primary);
+    background: var(--color-accent-fill);
     color: var(--color-text-on-accent);
 }
 
 .toolbar__privacyBtn.--active:hover {
-    background: var(--color-accent-primary-hover);
+    background: var(--color-accent-fill-hover);
 }
 
 .toolbar__snoozeBtn {
@@ -447,7 +451,7 @@ body {
 }
 
 .toolbar__snoozeBtn.--active {
-    background: var(--color-accent-primary);
+    background: var(--color-accent-fill);
     color: var(--color-text-on-accent);
 }
 
@@ -928,12 +932,12 @@ daily-checklist.sidebar__section {
 }
 
 .btn.--save {
-    background-color: var(--color-accent-primary);
+    background-color: var(--color-accent-fill);
     color: var(--color-text-on-accent);
 }
 
 .btn.--save:hover {
-    background-color: var(--color-accent-primary-hover);
+    background-color: var(--color-accent-fill-hover);
 }
 
 .btn.--delete {
@@ -959,12 +963,12 @@ daily-checklist.sidebar__section {
 
 /* Variants */
 .btn.--primary {
-    background-color: var(--color-accent-primary);
+    background-color: var(--color-accent-fill);
     color: var(--color-text-on-accent);
 }
 
 .btn.--primary:hover {
-    background-color: var(--color-accent-primary-hover);
+    background-color: var(--color-accent-fill-hover);
 }
 
 .btn.--secondary {
@@ -1084,7 +1088,7 @@ daily-checklist.sidebar__section {
     /* Reset variant hover bg by re-applying the base of each variant */
 }
 
-.btn.--primary:disabled:hover  { background-color: var(--color-accent-primary); }
+.btn.--primary:disabled:hover  { background-color: var(--color-accent-fill); }
 .btn.--secondary:disabled:hover { background-color: var(--color-bg-tertiary); color: var(--color-text-secondary); }
 .btn.--danger:disabled:hover   { background-color: var(--color-accent-error); }
 .btn.--ghost:disabled:hover    { background-color: transparent; color: var(--color-text-secondary); }
@@ -1280,7 +1284,7 @@ daily-checklist.sidebar__section {
 }
 
 .taskForm__categoryPill input[type="radio"]:checked+span {
-    background: var(--color-accent-primary);
+    background: var(--color-accent-fill);
     color: var(--color-text-on-accent);
 }
 
@@ -1289,7 +1293,7 @@ daily-checklist.sidebar__section {
 }
 
 .taskForm__categoryPill input[type="radio"]:checked+span:hover {
-    background: var(--color-accent-primary-hover);
+    background: var(--color-accent-fill-hover);
 }
 
 /* Epic pills — clickable, toggleable single-select list (click again to clear).
@@ -1772,7 +1776,7 @@ daily-checklist.sidebar__section {
 }
 
 .taskForm__quickBtn:hover {
-    background: var(--color-accent-primary);
+    background: var(--color-accent-fill);
     color: var(--color-text-on-accent);
 }
 
@@ -2944,7 +2948,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     height: 48px;
     border-radius: var(--radius-pill);
     border: none;
-    background: var(--color-accent-primary);
+    background: var(--color-accent-fill);
     color: var(--color-text-on-accent);
     font-size: var(--text-page);
     line-height: 1;
@@ -2958,7 +2962,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .designSystemPage__fabReplica:hover {
-    background: var(--color-accent-primary-hover);
+    background: var(--color-accent-fill-hover);
     transform: scale(1.08);
 }
 
@@ -4487,7 +4491,7 @@ body.--previewing .column__archiveBtn {
     margin-left: var(--space-8);
     padding: 0 var(--space-4);
     border-radius: var(--radius-lg);
-    background: var(--color-accent-primary);
+    background: var(--color-accent-fill);
     color: var(--color-text-on-accent);
     font-size: var(--text-small);
     line-height: 1;

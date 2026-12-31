@@ -45,13 +45,13 @@
 
 /* Save/Update Style */
 .btn[modifier="save"] {
-    background-color: var(--color-accent-primary, #1a73e8);
+    background-color: var(--color-accent-fill);
     color: var(--color-text-on-accent);
     padding: 0 var(--space-24);
 }
 
 .btn[modifier="save"]:hover {
-    background-color: var(--color-accent-primary-hover, #1557b0);
+    background-color: var(--color-accent-fill-hover);
     transform: translateY(-1px);
 }
 

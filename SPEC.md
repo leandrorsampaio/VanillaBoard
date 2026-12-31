@@ -1,6 +1,6 @@
 # SPEC — Project Specification
 
-**Version:** 2.69.0
+**Version:** 2.69.1
 **Last Updated:** 2026-11-12
 
 ---
@@ -673,6 +673,7 @@ Tokens live in `:root` in `public/styles.css`, each with a comment saying its on
 | Gaps | `--space-2/4/8/12/16/24/32` | The closer two things belong, the smaller the gap. |
 | Corners | `--radius-sm` 4, `-md` 6, `-lg` 8, `-pill` | The bigger the box, the rounder. |
 | Lines | 1px; 2px active tab and focus; 3px epic or message edge | Dashed means "not final yet". |
+| Blue | `--color-accent-primary`, `--color-accent-fill` | Primary for links, lines and focus; fill for anything with white text on it. |
 | Icons | `<svg-icon>` only, no text characters as buttons | `trash` deletes, `x-lg` closes, a star is priority. |
 
 - No capitals and no letter spacing. Labels are in sentence case.
