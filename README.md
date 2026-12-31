@@ -176,7 +176,7 @@ For the full file tree, API surface, data models, and code rules, see [SPEC.md](
 
 ### Design philosophy
 
-"Functional Calm" — restraint over decoration. 1px borders, system font, semantic colour (epic colour + priority dot only), 8px grid. Currently light-mode only; dark mode is the next major design milestone. See [VISION.md](VISION.md) and [docs/design/DESIGN_BRIEF.md](docs/design/DESIGN_BRIEF.md).
+"Functional Calm" — restraint over decoration. 1px borders, system font, semantic colour (epic colour + priority dot only), 8px grid. Six themes, light and dark. See [VISION.md](VISION.md) and [docs/design/DESIGN_BRIEF.md](docs/design/DESIGN_BRIEF.md).
 
 ### Stack
 

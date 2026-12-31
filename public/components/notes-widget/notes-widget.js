@@ -220,6 +220,7 @@ class NotesWidget extends HTMLElement {
         this.otherText = null;
         this.notesConflict.hidden = true;
         this.replaceText(text);
+        this.showNotesSaveStatus('idle');
         this.saveNotes();
         this.notesTextarea.focus();
     }

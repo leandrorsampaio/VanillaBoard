@@ -85,6 +85,12 @@ export function renderTaskModalActions(isEditing, elements, onDelete, onSubmit, 
     saveBtn.setAttribute('label', isEditing ? 'Update' : 'Save');
     saveBtn.setAttribute('modifier', 'save');
     saveBtn.setAttribute('type', 'submit');
+    // The note about a failed save has the focus when it appears. Enter there
+    // does nothing: it must be read before anything is saved again.
+    document.querySelector('.js-taskFormNote').onkeydown = (e) => {
+        if (e.key === 'Enter') e.stopPropagation();
+    };
+
     // Enter anywhere in the task modal (except the description textarea)
     // saves — see <modal-dialog>.handleEnter
     saveBtn.classList.add('js-modalDefault');
@@ -589,8 +595,10 @@ function keepFormOpen(elements, reason, files = []) {
     if (!elements.taskModal.hasAttribute('open')) elements.taskModal.open();
     restorePendingFiles(files);
     showFormNote(reason);
-    // No toast on top of the note: it would cover the Save button.
-    elements.taskModalActions.querySelector('[type="submit"]').focus();
+    // No toast on top of the note: it would cover the Save button. The note gets
+    // the focus, not Save: a second Enter would save again before it was read,
+    // and after a conflict that replaces the other text.
+    document.querySelector('.js-taskFormNote').focus();
 }
 
 /** Shows a message above the form; an empty one hides it. */

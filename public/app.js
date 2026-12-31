@@ -298,8 +298,8 @@ import {
         `;
     }
 
-    /** In place of any page: without the profiles there is nothing to show, and
-     * an empty board would look as if everything was gone. */
+    /** In place of any page: without the profiles or the tasks there is nothing to
+     * show, and an empty board would look as if everything was gone. */
     function showLoadError() {
         elements.appContainer.style.display = 'none';
         elements.pageView.style.display = '';
@@ -367,11 +367,14 @@ import {
     /**
      * Brings an open board up to date when the person comes back to it: another
      * tab or an AI app may have changed it. Waits for nothing and says nothing.
-     * Skipped while something is in progress here — an open dialog, a move, a
-     * preview.
+     * Skipped while a move or a preview is in progress; an open dialog puts it
+     * off until it closes.
      */
     async function refreshBoard() {
         const isBusy = () => isMoving || previewPlan || document.querySelector('modal-dialog[open]');
+        if (document.querySelector('modal-dialog[open]')) {
+            document.addEventListener('modal-closed', refreshBoard, { once: true });
+        }
         if (isBusy()) return;
         const before = tasks;
         try {
@@ -1671,9 +1674,13 @@ import {
         else console.error('Error fetching categories:', categoriesResult.reason);
         if (epicsResult.status === 'fulfilled') setEpics(epicsResult.value);
         else console.error('Error fetching epics:', epicsResult.reason);
-        if (tasksResult.status === 'fulfilled') setTasks(tasksResult.value);
-        else console.error('Error fetching tasks:', tasksResult.reason);
-        if ([categoriesResult, epicsResult, tasksResult].some(r => r.status === 'rejected')) {
+        if (tasksResult.status === 'rejected') {
+            console.error('Error fetching tasks:', tasksResult.reason);
+            showLoadError();
+            return;
+        }
+        setTasks(tasksResult.value);
+        if ([categoriesResult, epicsResult].some(r => r.status === 'rejected')) {
             elements.toaster.error('Some board data failed to load');
         }
 

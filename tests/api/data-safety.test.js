@@ -405,3 +405,55 @@ describe('Unsafe or misdirected values', () => {
         assert.strictEqual(result.status, 200);
     });
 });
+
+describe('Leftovers', () => {
+    let server, api;
+    before(async () => { server = await startServer(); ({ api } = server); });
+    after(() => server.stop());
+
+    it('restores a task of a deleted category without a category, so a new one cannot claim it', async () => {
+        const old = (await api('POST', '/api/demo/categories', { name: 'Clients', icon: 'star' })).body;
+        const task = (await api('POST', TASKS, { title: 'Invoice', status: 'done', category: old.id })).body;
+        await api('POST', `${TASKS}/archive`, { columnId: 'done' });
+        await api('DELETE', `/api/demo/categories/${old.id}`);
+        const restored = (await api('POST', `/api/demo/archived/${task.id}/restore`)).body.task;
+        assert.strictEqual(restored.category, 1);
+    });
+
+    it('keeps the size of a staged task when it is promoted', async () => {
+        const staged = (await api('POST', '/api/demo/ai/staged', { title: 'Sized', points: 3 })).body;
+        assert.strictEqual((await api('PUT', `/api/demo/ai/staged/${staged.id}`, { points: 5 })).body.points, 5);
+        assert.strictEqual((await api('POST', `/api/demo/ai/staged/${staged.id}/promote/board`)).body.task.points, 5);
+    });
+
+    it('accepts the same save twice, spaces around the text included', async () => {
+        const task = (await api('POST', TASKS, { title: 'Twice' })).body;
+        const save = () => api('PUT', `${TASKS}/${task.id}`, { description: 'text \n', base: { description: '' } });
+        assert.deepStrictEqual([(await save()).status, (await save()).status], [200, 200]);
+    });
+
+    it('says why a profile cannot take the name of an old folder', async () => {
+        fs.mkdirSync(path.join(server.dataDir, 'side'));
+        fs.writeFileSync(path.join(server.dataDir, 'side', 'something.txt'), 'x');
+        const { id } = (await api('GET', '/api/profiles')).body[0];
+        const answer = await api('PUT', `/api/profiles/${id}`, { name: 'Side' });
+        assert.strictEqual(answer.status, 400);
+        assert.match(answer.body.error, /earlier profile/);
+        assert.strictEqual((await api('GET', TASKS)).status, 200, 'the profile still works');
+    });
+
+    it('imports a backup while an upload never finishes', async () => {
+        const stuck = http.request({
+            hostname: '127.0.0.1', port: server.port, method: 'POST', path: TASKS,
+            headers: { 'Content-Type': 'application/json', 'Content-Length': 1000 }
+        });
+        stuck.on('error', () => { /* cut off below */ });
+        stuck.write('{"title":');
+        await new Promise(resolve => setTimeout(resolve, 100));
+        const bundle = (await api('GET', '/api/backup')).body;
+        const started = Date.now();
+        assert.strictEqual((await api('POST', '/api/backup', bundle)).status, 200);
+        assert.ok(Date.now() - started < 5000);
+        stuck.destroy();
+    });
+});

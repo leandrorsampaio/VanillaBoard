@@ -95,7 +95,7 @@
         <h2 slot="title" class="taskForm__title js-taskTitle" contenteditable="true" data-placeholder="New task" spellcheck="false"></h2>
         <form class="taskForm js-taskForm">
             <!-- Why the last save failed, and what is stored now if it changed elsewhere -->
-            <p class="taskForm__note js-taskFormNote" role="alert" hidden></p>
+            <p class="taskForm__note js-taskFormNote" role="alert" tabindex="-1" hidden></p>
             <!-- Shown while files are dragged anywhere over the dialog -->
             <div class="taskForm__dropOverlay js-taskDropOverlay" hidden aria-hidden="true">
                 <svg-icon icon="paperclip" size="28"></svg-icon>

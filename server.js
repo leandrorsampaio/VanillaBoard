@@ -418,11 +418,13 @@ app.use('/api/', readLimiter);
  * flight, and any that arrive meanwhile get a 503 rather than a place in a
  * queue — a queued write from another open tab would land stale data on top
  * of the import. Requests are counted, not document locks taken, because routes
- * that only read take no lock at all. A request counts until its response ends.
+ * that only read take no lock at all. A request counts until its response ends,
+ * and only once its body is here: a phone that falls asleep in the middle of an
+ * upload must not hold up an import.
  */
 const importGate = { importing: false, active: 0, onDrained: null };
 
-app.use('/api/', (req, res, next) => {
+function enterImportGate(req, res) {
     if (importGate.importing) {
         return res.status(503).json({ error: 'A backup is being imported. Try again in a moment.' });
     }
@@ -435,7 +437,12 @@ app.use('/api/', (req, res, next) => {
         if (importGate.active <= 1 && importGate.onDrained) importGate.onDrained();
         return end.apply(res, args);
     };
-    next();
+}
+
+app.use('/api/', (req, res, next) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) enterImportGate(req, res);
+    else req.afterBody = () => enterImportGate(req, res);
+    if (!res.writableEnded) next();
 });
 
 // Test-only: clear the rate limit counter store. Only registered when
@@ -539,7 +546,9 @@ function validateTaskInput(data, { requireTitle = false, validCategoryIds = null
 }
 
 /** Missing, null, '' and false all mean "not set". */
-const sameValue = (a, b) => (a || null) === (b || null);
+const sameValue = (a, b) => (trimmed(a) || null) === (trimmed(b) || null);
+/** Text is stored without spaces around it, so they are no difference. */
+const trimmed = (value) => (typeof value === 'string' ? value.trim() : value);
 
 /**
  * The fields of a change that were changed somewhere else in the meantime.
@@ -1421,7 +1430,12 @@ app.put('/api/profiles/:id', writeLimiter, lockProfiles(async (req, res) => {
         // Re-key the profile's documents and attachments if the alias changed
         if (newAlias !== oldAlias) {
             profile.alias = newAlias;
-            await storage.renameProfile(oldAlias, newAlias);
+            try {
+                await storage.renameProfile(oldAlias, newAlias);
+            } catch (error) {
+                if (error.code !== 'ENOTEMPTY' && error.code !== 'EEXIST') throw error;
+                return res.status(400).json({ error: `The data folder still holds a folder "${newAlias}" of an earlier profile. Choose another name.` });
+            }
             try {
                 await renameProfileAttachments(oldAlias, newAlias);
                 await writeDoc(PROFILES_DOC, profiles);
@@ -2406,7 +2420,8 @@ function lastLogDate(task) {
 /**
  * When a task was finished, as stored, or null if it is not finished.
  *
- * `completedDate` is the answer when it is there. Tasks finished up to 2.70
+ * `completedDate` is the answer when it is there; null means archived without
+ * being finished. Tasks finished up to 2.70
  * lack it: archived ones have `archivedDate`, and the rest fall back to the
  * newest log entry — for them that is the move into the done column.
  *
@@ -2417,6 +2432,7 @@ function lastLogDate(task) {
 function taskCompletedAt(task, doneColumnIds) {
     const isArchived = task.status === 'archived';
     if (!isArchived && !doneColumnIds.has(task.status)) return null;
+    if (isArchived && task.completedDate === null) return null;
     return task.completedDate || (isArchived && task.archivedDate) || lastLogDate(task) || null;
 }
 
@@ -2604,7 +2620,7 @@ app.post('/api/:profile/tasks/archive', resolveProfile, writeLimiter, lockTasksA
         for (const task of doneTasks) {
             // Finished before `completedDate` existed: keep the date a report
             // has already used, or archiving would make it "completed" again.
-            if (isDoneColumn && !task.completedDate) task.completedDate = lastLogDate(task) || archivedAt;
+            if (!task.completedDate) task.completedDate = isDoneColumn ? lastLogDate(task) || archivedAt : null;
             task.status = 'archived';
             // Store category name so it persists even if category is later deleted
             task.categoryName = categoryLookup.get(task.category || 1) || 'Non categorized';
@@ -2708,6 +2724,9 @@ app.post('/api/:profile/archived/:id/restore', resolveProfile, writeLimiter, loc
         // Open again: what archiving recorded no longer holds.
         delete task.archivedDate;
         delete task.categoryName;
+        // Its category may be gone, and a new one could get the same id.
+        const categories = await readDoc(req.profileDocs.categories, DEFAULT_CATEGORIES);
+        if (!categories.some(c => c.id === task.category)) task.category = DEFAULT_CATEGORY_ID;
         stampCompletion(task, null, req.columns);
 
         // Add restore log entry
@@ -4978,6 +4997,7 @@ app.post('/api/:profile/ai/staged', resolveProfile, writeLimiter, lockStaged(asy
             epicId:      req.body.epicId || null,
             category:    req.body.category ? Number(req.body.category) : 1,
             deadline:    req.body.deadline || null,
+            points:      req.body.points != null ? Number(req.body.points) : null,
             createdDate: new Date().toISOString()
         };
 
@@ -5011,6 +5031,7 @@ app.put('/api/:profile/ai/staged/:id', resolveProfile, writeLimiter, lockStaged(
         if (req.body.epicId      !== undefined) task.epicId      = req.body.epicId || null;
         if (req.body.category    !== undefined) task.category    = Number(req.body.category);
         if (req.body.deadline    !== undefined) task.deadline    = req.body.deadline || null;
+        if (req.body.points      !== undefined) task.points      = req.body.points != null ? Number(req.body.points) : null;
 
         await writeDoc(req.profileDocs.aiStaged, staged);
         res.json(task);
@@ -5062,6 +5083,7 @@ app.post('/api/:profile/ai/staged/:id/promote/backlog', resolveProfile, writeLim
             epicId:      stagedTask.epicId || null,
             category:    stagedTask.category || 1,
             deadline:    stagedTask.deadline || null,
+            points:      stagedTask.points ?? null,
             snoozeUntil: null,
             status:      backlogCol.id,
             position:    0,
@@ -5111,6 +5133,7 @@ app.post('/api/:profile/ai/staged/:id/promote/board', resolveProfile, writeLimit
             epicId:      stagedTask.epicId || null,
             category:    stagedTask.category || 1,
             deadline:    stagedTask.deadline || null,
+            points:      stagedTask.points ?? null,
             snoozeUntil: null,
             status:      firstCol.id,
             position:    0,

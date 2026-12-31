@@ -10,10 +10,11 @@ import { toDate } from './utils.js';
  * Tasks archived before `completedDate` existed use the last log entry, and
  * without a log the createdDate.
  * @param {Object} task
- * @returns {string} A stored date; read it with toDate()
+ * @returns {string} A stored date; read it with toDate(). '' when the task was
+ *   archived without being finished (`completedDate: null`)
  */
 export function getCompletedDate(task) {
-    if (task.completedDate) return task.completedDate;
+    if (task.completedDate !== undefined) return task.completedDate || '';
     if (task.log && task.log.length > 0) {
         return task.log[task.log.length - 1].date || '';
     }

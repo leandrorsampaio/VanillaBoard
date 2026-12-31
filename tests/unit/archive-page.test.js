@@ -28,6 +28,10 @@ describe('getCompletedDate', () => {
         assert.strictEqual(getCompletedDate(task), '2026-02-10T09:00:00.000Z');
     });
 
+    it('is empty for a task archived without being finished', () => {
+        assert.strictEqual(getCompletedDate({ completedDate: null, log: [{ date: '2026-02-20', action: 'Moved' }] }), '');
+    });
+
     it('returns last log entry date when log exists', () => {
         const task = {
             createdDate: '2026-01-01T10:00:00Z',

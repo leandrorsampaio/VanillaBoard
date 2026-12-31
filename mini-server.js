@@ -591,6 +591,9 @@ function createApp() {
                 if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
                     const rawRoute = rawPatterns.find(r => matchPattern(r.compiled, req.pathname) !== null);
                     await readBody({ raw: Boolean(rawRoute), maxBytes: rawRoute?.maxBytes });
+                    // For middleware that has to wait for the body: it may still answer.
+                    if (req.afterBody) req.afterBody();
+                    if (res.writableEnded) return;
                 }
                 await runChain(entry.handlers, req, res);
                 break;

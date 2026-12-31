@@ -1,6 +1,6 @@
 # SPEC — Project Specification
 
-**Version:** 2.70.0
+**Version:** 2.71.0
 **Last Updated:** 2026-11-12
 
 ---
@@ -409,7 +409,7 @@ GET    /:alias/:page  - Serve index.html for sub-pages (dashboard, backlog, arch
   position: number,    // 0-based index within column
   log: array,          // [{ date: string, action: string }] — ISO 8601; a bare "YYYY-MM-DD" up to 2.70. See § Dates
   createdDate: string, // ISO 8601
-  completedDate: string,    // ISO 8601 — only while the task is in a `hasArchive` column or archived from one
+  completedDate: string,    // ISO 8601 — only while the task is in a `hasArchive` column or archived from one; null when archived unfinished
   deadline: string|null,    // ISO 8601 datetime — optional, default null
   snoozeUntil: string|null, // ISO 8601 datetime — optional, default null
   attachments: array,       // [{ id, name, mime, ext, size, uploadedAt }] — optional, absent until
@@ -501,7 +501,8 @@ Existing tasks without `deadline`, `snoozeUntil` or `attachments` behave as `nul
   priority: boolean,   // default false
   category: number,    // Category ID; invalid values fall back to 1
   epicId: string|null, // Epic ID or null; invalid IDs coerced to null
-  deadline: string|null // ISO 8601 datetime or null
+  deadline: string|null, // ISO 8601 datetime or null
+  points: number|null  // Story points; moves along when the task is promoted
 }
 ```
 
@@ -568,7 +569,7 @@ These are behaviors not evident from reading the code. Know these before making 
 **Store moments, not days. Whoever shows a moment turns it into a day, in the reader's own time zone. A bare `YYYY-MM-DD` is a calendar day and is never shifted.**
 - **Pages** read a stored date with `toDate()` and print a day with `localDay()` (`utils.js`). Never `new Date('YYYY-MM-DD')` and never `split('T')[0]`: both give the UTC day.
 - **Log entries** hold the full ISO moment. Up to 2.70 they held a bare UTC day; those stay as they are, there is no migration.
-- **`completedDate`** is set when a task enters a `hasArchive` column and removed when it leaves for an open one. Archiving keeps it (an older task gets its last log date), restoring removes it together with `archivedDate`.
+- **`completedDate`** is set when a task enters a `hasArchive` column and removed when it leaves for an open one. Archiving keeps it (an older task gets its last log date), restoring removes it together with `archivedDate`. A task archived from an open column, or dropped through an AI proposal, gets `null`: no report counts it as completed. Restoring also resets a category that no longer exists.
 - **The server does not know the reader's zone.** The browser sends `timeZone` (a name such as `Europe/Berlin`) with `classify`, `ai/chat`, `ai/chat/stream`, `reports/generate` and `summarise`. It decides "today" in the prompt, the week in a report's title, and a deadline the model gave without an offset (a bare day means 23:59). A missing or unknown name means the server's own zone. See `lib/dates.js`.
 
 ### A page that stays open
@@ -687,7 +688,7 @@ Two tabs, a phone and an AI app can hold the same task or the same notes. A save
 - **Task form:** the card changes at once; the dialog closes when the server has answered. When a save fails the form stays open with everything typed and the queued files, and a note above it says why. After a conflict the note shows the other version, and saving again uses yours.
 - **Notes:** one save at a time, 500ms after the last key; also when the page is hidden, and before a profile rename or change. After a conflict, text that was only added at the end is joined; otherwise the person chooses between *Keep both* and *Use the other text*. Nothing is saved until then.
 - **Quick capture:** a line that could not be saved comes back into the box.
-- **Coming back:** when a tab is shown again, or the browser brings a page back with Back (`onReturn` in `utils.js`), the board, the backlog and the notes fetch again without a reload. The board waits while a dialog, a move or the preview is open.
+- **Coming back:** when a tab is shown again, or the browser brings a page back with Back (`onReturn` in `utils.js`), the board, the backlog and the notes fetch again without a reload. An open dialog puts the board and the backlog off until it closes; a move or the preview skips it.
 - **First load fails:** the page says so and offers *Reload*, instead of an empty board.
 
 ### Columns & Board Configuration

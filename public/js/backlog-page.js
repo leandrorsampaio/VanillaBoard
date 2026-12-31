@@ -359,10 +359,11 @@ export async function initBacklogPage(pageViewEl, { elements }) {
         }
     }
 
-    // Another tab or an AI app may have changed the list. An open dialog stays
-    // as it is: its save compares with what was there when it opened.
+    // Another tab or an AI app may have changed the list. An open dialog puts
+    // it off until it closes.
     onReturn(() => {
         if (!document.querySelector('modal-dialog[open]')) refreshBacklog();
+        else document.addEventListener('modal-closed', refreshBacklog, { once: true });
     });
 
     // Loaded after the page paints — staging must never delay the backlog.

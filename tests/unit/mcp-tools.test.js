@@ -282,7 +282,7 @@ describe('tools', () => {
             activity: { completed: [{ id: 't1', title: 'Late', epic: 'Launch' }], created: [] }
         });
         assert.deepStrictEqual(await get({ id: 'r1', full: true }), report);
-        assert.deepStrictEqual(await get({ id: 'old' }), { id: 'old', title: 'No activity' });
+        assert.match((await get({ id: 'old' })).note, /full: true/, 'says that there is more');
     });
 
     it('refuses what cannot be deleted before making a copy', async () => {

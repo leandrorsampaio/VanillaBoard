@@ -178,4 +178,19 @@ describe('dates on a server in another time zone', () => {
         await board('POST', `/ai/proposals/${finish.id}/apply`);
         assert.match((await taskById(id)).completedDate, MOMENT);
     });
+
+    it('does not report a task as completed when it was archived unfinished', async () => {
+        const waiting = await board('POST', '/tasks', { title: 'Never answered', status: 'wait' });
+        await board('POST', '/tasks/archive', { columnId: 'wait' });
+        const dropped = await board('POST', '/tasks', { title: 'Dropped' });
+        toolCalls = () => [['propose_changes', { changes: [{ kind: 'delete', taskId: dropped.id, reason: 'stale' }] }]];
+        await board('POST', '/ai/chat', { messages: [{ role: 'user', content: 'clean up' }] });
+        const [drop] = await board('GET', '/ai/proposals');
+        await board('POST', `/ai/proposals/${drop.id}/apply`);
+
+        const archived = await board('GET', '/archived');
+        for (const { id } of [waiting, dropped]) assert.strictEqual(archived.find(t => t.id === id).completedDate, null);
+        const titles = await completed();
+        assert.ok(!titles.includes('Never answered') && !titles.includes('Dropped'), titles.join());
+    });
 });
