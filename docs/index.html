@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<!--
+
+  You pressed View Source. Thank you.
+
+  This is the whole page. One file, written to be read. No JavaScript, no
+  framework, no build step, no cookies, nobody counting your visit.
+
+  The colors are the ones your browser already has: its paper, its ink, its
+  blue for links. The font is on your computer already. I only chose sizes.
+
+  This is how the web was explained to many of us. You saw something you
+  liked, you looked inside, and you could read it. No repository, no source
+  map, no "npm install". Just the thing itself.
+
+  Now open the page of the last project you worked on, and look inside.
+  Could someone learn from it? Could the person who gets it in five years?
+
+  That is all I wanted to say.
+
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>I lost the vote. So I built this.</title>
+<meta name="description" content="A letter about libraries, and what happens in year five. With a working board, made with only HTML, CSS and JavaScript.">
+<meta property="og:title" content="I lost the vote. So I built this.">
+<meta property="og:description" content="A letter about libraries, and what happens in year five.">
+<meta property="og:type" content="article">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='%231a73e8'><path d='M3 4h7v24H3zM13 4h7v14h-7zM23 4h7v19h-7z'/></svg>">
+
+<style>
+/* Canvas, CanvasText and LinkText are the browser's own colors.
+   They change by themselves in dark mode. */
+
+* { box-sizing: border-box; }
+
+html { font: 21px/1.55 "Times New Roman", Times, serif; }
+
+body {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 24px;
+  background: Canvas;
+  color: CanvasText;
+}
+
+h1 {
+  margin: 12vh 0 9vh;
+  font-size: clamp(56px, 12.5vw, 168px);
+  font-weight: 400;
+  line-height: .92;
+  letter-spacing: -.045em;
+}
+
+h2 {
+  margin: 0 0 .7em;
+  font-size: clamp(34px, 5vw, 60px);
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+
+p, ul { margin: 0 0 1.1em; }
+ul { padding-left: 1.1em; }
+li { margin-bottom: .6em; }
+a { color: LinkText; text-underline-offset: .12em; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid LinkText; outline-offset: 3px; }
+
+/* Text sits right of the middle, like a letter on a big table */
+.text { max-width: 31em; margin-left: auto; margin-right: 6%; }
+.text strong { font-size: 1.5em; font-weight: 400; line-height: 1.25; letter-spacing: -.015em; }
+
+section { margin-top: 5.5em; padding-top: 1.2em; border-top: 1px solid; }
+
+figure { margin: 0; }
+figcaption { margin-top: .6em; font-size: 17px; }
+img { display: block; width: 100%; height: auto; border: 1px solid; }
+
+.board { display: grid; grid-template-columns: 1fr 24.6%; gap: 24px; align-items: end; }
+.board figcaption { grid-column: 1 / -1; }
+
+table { width: 100%; margin-bottom: 1.2em; border-collapse: collapse; }
+td { padding: .5em 0; border-bottom: 1px solid; vertical-align: baseline; }
+td:first-child { width: 4.2em; padding-right: .5em; font-size: 1.5em; line-height: 1.1; }
+
+pre {
+  margin: 0 0 1.2em;
+  padding: 14px 16px;
+  border: 1px solid;
+  font: 15px/1.6 ui-monospace, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.twice { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+.twice { margin-bottom: 1.6em; }
+.twice p { margin-bottom: .5em; }
+
+/* The button from the example. This is really all of it. */
+.save {
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 6px;
+  background: #155dfc;
+  color: white;
+  font: 600 14px/20px system-ui, sans-serif;
+}
+.save:hover { background: #1447e6; }
+
+footer { margin: 5.5em 0 3em; padding-top: 1.2em; border-top: 1px solid; }
+
+@media (max-width: 760px) {
+  html { font-size: 19px; }
+  h1 { margin: 9vh 0 7vh; }
+  .text { margin-right: 0; }
+  .twice { grid-template-columns: 1fr; }
+  .board { grid-template-columns: 1fr; }
+  .board picture:first-child { display: none; }
+  .board picture { max-width: 300px; }
+}
+</style>
+</head>
+
+<body>
+<main>
+
+<h1>I lost the vote.<br>So I built this.</h1>
+
+<div class="text">
+  <p>We were choosing the technology for a project. I said: keep it simple. The others wanted the libraries. I lost.</p>
+
+  <p>I told a friend about it. It turned into a kind of bet: I would show that you can build something real with only HTML, CSS and JavaScript.</p>
+
+  <p><a href="#board">This is that something.</a></p>
+
+  <p>I don’t think the others were stupid. People have their own incentives. Sometimes those reward a quick win today, not what is good for the client in five years.</p>
+
+  <p>But year five comes.</p>
+
+  <p><strong>The person who understood it leaves.<br>The complexity stays.</strong></p>
+
+  <p>And someone new has to learn a JavaScript library and Tailwind, just for that one project.</p>
+
+  <p>I know this mistake, because I made it. When I was younger, every library looked like the solution. I thought about the software, not about the people around it.</p>
+
+  <p>One developer wrote that <a href="https://www.jitbit.com/alexblog/tailwind/">99% of our work is reverse engineering old code</a>. I don’t know if the number is right. I know the feeling. Easy to build, a nightmare to maintain. And maintaining <em>is</em> the work.</p>
+
+  <p>So: no libraries. No build step. AI typed a lot of this code. Almost 20 years of web work taught me what to leave out. The decisions are mine.</p>
+
+  <p>Press View Source. I dare you.</p>
+
+  <p>I still love this work: making things that solve people’s problems.</p>
+</div>
+
+<section id="board">
+  <h2>The board</h2>
+  <figure class="board">
+    <picture>
+      <source srcset="pictures/board-desk-dark.png" media="(prefers-color-scheme: dark)">
+      <img src="pictures/board-desk-light.png" width="2880" height="1800" alt="The board on a computer: four columns, To Do, Waiting, In Progress and Done, with task cards in them.">
+    </picture>
+    <picture>
+      <source srcset="pictures/board-phone-dark.png" media="(prefers-color-scheme: dark)">
+      <img src="pictures/board-phone-light.png" width="780" height="1688" alt="The same board on a phone, one column at a time.">
+    </picture>
+    <figcaption>I use it to plan my work. The tasks in the pictures are invented.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <div class="text">
+    <h2>What is inside</h2>
+    <table>
+      <tr><td>0</td><td>libraries. Look at <code>package.json</code>: there is no list of them.</td></tr>
+      <tr><td>0</td><td>build steps. Change a file, reload the page.</td></tr>
+      <tr><td>800+</td><td>automatic tests, run with what Node already has.</td></tr>
+      <tr><td>1</td><td>folder with your tasks in it, in files you can read.</td></tr>
+    </table>
+    <p>Drag and drop, a backlog, reports, six themes, a phone layout. An AI app can use it too, if you allow it.</p>
+  </div>
+</section>
+
+<section>
+  <h2>The same button, twice</h2>
+  <div class="twice">
+    <div>
+      <p>With Tailwind</p>
+<pre>&lt;button class="rounded-md bg-blue-600 px-4
+  py-2 text-sm font-semibold text-white
+  hover:bg-blue-700"&gt;Save&lt;/button&gt;</pre>
+    </div>
+    <div>
+      <p>With CSS</p>
+<pre>&lt;button class="save"&gt;Save&lt;/button&gt;
+
+.save {
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 6px;
+  background: #155dfc;
+  color: white;
+  font: 600 14px/20px system-ui, sans-serif;
+}
+.save:hover { background: #1447e6; }</pre>
+      <p><button type="button" class="save">Save</button></p>
+    </div>
+  </div>
+  <div class="text">
+    <p>Yes, the second one is longer. But the first one is a language you learn for one tool. The second one is the language of the web. It worked before I started, and it will work when I stop.</p>
+  </div>
+</section>
+
+<section>
+  <div class="text">
+    <h2>Where I’m wrong</h2>
+    <ul>
+      <li>My board has one user. Your project may have a million, and forty people working on it. Shared tools can be worth their price there.</li>
+      <li>Without libraries, every bug is mine. Nobody else fixes my drag and drop.</li>
+      <li>I wrote a small web server that copies the shape of Express. Yes, I see the irony.</li>
+      <li>If you put the board on Cloudflare, their tool does pack the server into one file. On your own computer, nothing does.</li>
+    </ul>
+    <p>I am not against libraries. I am against not asking who will maintain them.</p>
+  </div>
+</section>
+
+<section>
+  <div class="text">
+    <h2>Take it</h2>
+    <p>You need <a href="https://nodejs.org">Node</a>. Nothing else gets installed.</p>
+<pre>git clone https://github.com/leandrorsampaio/VanillaBoard
+cd VanillaBoard
+node server.js</pre>
+    <p>Then open <code>localhost:3001</code>. Or just <a href="https://github.com/leandrorsampaio/VanillaBoard">read the code</a>. It is free (MIT license).</p>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="text">Written by the person who lost the vote.</div>
+</footer>
+</body>
+</html>
