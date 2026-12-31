@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<!-- No libs here either. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>I lost the vote</title>
+<meta name="description" content="A kanban board made with only HTML, CSS and JavaScript, and the argument at work that made me build it.">
+<meta property="og:title" content="Vanilla Board. I lost the vote.">
+<meta property="og:description" content="A kanban board made with only HTML, CSS and JavaScript, and the argument at work that made me build it.">
+<meta property="og:type" content="article">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='%231a73e8'><path d='M3 4h7v24H3zM13 4h7v14h-7zM23 4h7v19h-7z'/></svg>">
+
+<style>
+/* The colors of the board, light and dark */
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f8f9fa, #141210);
+  --paper: light-dark(#ffffff, #1e1c19);
+  --quiet: light-dark(#f3f4f6, #2a2722);
+  --line: light-dark(#e5e7eb, #3a3630);
+  --ink: light-dark(#111827, #e8e4df);
+  --ink-2: light-dark(#4b5563, #a9a49c);
+  --blue: light-dark(#1a73e8, #3b82f6);
+  --link: light-dark(#1557b0, #3b82f6);
+  --gold: light-dark(#e8b923, #f0c948);
+  --on-gold: #111827;
+}
+
+* { box-sizing: border-box; }
+
+/* The confetti may fly past the edge of the window. The page must not follow it. */
+html { overflow-x: clip; }
+@media (max-width: 1160px) { body { overflow-x: clip; } }
+
+html { font: 131.25%/1.55 "Times New Roman", Times, serif; }
+
+body {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 24px;
+  background: var(--page);
+  color: var(--ink);
+}
+
+h1 {
+  margin: 12vh 0 9vh;
+  font-size: clamp(56px, 12.5vw, 168px);
+  font-weight: 400;
+  line-height: .92;
+  letter-spacing: -.045em;
+}
+
+/* The gold goes to both edges of the window */
+.stack {
+  margin: 0 0 1.15em;
+  padding: .55em 0 .7em;
+  background: var(--gold);
+  box-shadow: 0 0 0 100vmax var(--gold);
+  clip-path: inset(0 -100vmax);
+  color: var(--on-gold);
+  font-size: clamp(28px, 5.7vw, 74px);
+  line-height: 1;
+  letter-spacing: -.035em;
+}
+.stack span { display: block; }
+h1 { position: relative; z-index: 1; margin: 9vh 0 .04em; text-wrap: balance; }
+
+h2 {
+  margin: 0 0 .7em;
+  font-size: clamp(34px, 5vw, 60px);
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+
+p { margin: 0 0 1.1em; }
+a { color: var(--link); text-underline-offset: .12em; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+
+/* The text sits right of the middle */
+.text { max-width: 31em; margin-left: auto; margin-right: 6%; }
+
+section { margin: 5.5em 0; padding-top: 1.2em; border-top: 1px solid var(--line); }
+
+figure { margin: 0; }
+figcaption { margin-top: .6em; font-size: 17px; }
+
+/* The board */
+
+.board {
+  margin: 2.6em 0 3em;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+  color: var(--ink);
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+.column { position: relative; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+
+.column header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.column h2 { margin: 0; font: inherit; font-weight: 600; letter-spacing: 0; }
+
+.column ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 100px;
+  margin: 0;
+  padding: 12px;
+  list-style: none;
+}
+.column ul:not(:has(.card))::after { content: "No tasks"; color: var(--ink-2); }
+
+.card {
+  position: relative;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: 0 1px 3px rgb(0 0 0 / .08);
+  overflow-wrap: anywhere;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.card:has(:focus-visible) { outline: 2px solid var(--blue); outline-offset: 2px; }
+.card.held { z-index: 1; opacity: .95; box-shadow: 0 4px 12px rgb(0 0 0 / .1); pointer-events: none; }
+.card b { display: block; padding: 12px 48px 12px 12px; font-weight: 600; }
+.card b + small { display: block; margin-top: -8px; padding: 0 48px 12px 12px; color: var(--ink-2); font-size: 12px; line-height: 1.5; }
+
+/* Project label */
+.project {
+  display: block;
+  padding: 4px 12px;
+  border-radius: 5px 5px 0 0;
+  background: color-mix(in srgb, var(--color) 20%, var(--paper));
+  color: color-mix(in srgb, var(--color) 40%, var(--ink));
+  font-size: 12px;
+  font-weight: 600;
+}
+.garden { --color: #00b894; }
+.bicycle { --color: light-dark(#3742fa, #878efc); }
+
+/* The arrow: one press moves the card to the next column */
+.card button {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  cursor: pointer;
+}
+.card button::before { content: "→"; }
+.column:last-child .card button::before { content: "↺"; }
+.card button:hover { background: var(--quiet); color: var(--ink); }
+.card button:focus-visible { outline: 0; }
+
+/* Confetti, the same as in the real board: 16 pieces leave from the edges of
+   the card. The script only puts the box over the card and switches it on. */
+.confetti { position: absolute; z-index: 2; display: none; pointer-events: none; }
+.confetti.on { display: block; }
+.confetti i {
+  position: absolute;
+  left: var(--ox);
+  top: var(--oy);
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  background: var(--color, var(--blue));
+  opacity: 0;
+}
+.confetti i:nth-child(even) { width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; }
+.confetti i:is(:nth-child(3), :nth-child(9), :nth-child(12)) { background: light-dark(#f59e0b, #fbbf24); }
+.confetti i:is(:nth-child(5), :nth-child(7), :nth-child(15)) { background: light-dark(#10b981, #34d399); }
+.confetti i:nth-child(1) { --ox: 14%; --oy: 0%; --dx: -26px; --dy: -84px; --delay: 0ms; --spin: 180deg; }
+.confetti i:nth-child(2) { --ox: 32%; --oy: 0%; --dx: -8px; --dy: -104px; --delay: 30ms; --spin: -150deg; }
+.confetti i:nth-child(3) { --ox: 50%; --oy: 0%; --dx: 6px; --dy: -92px; --delay: 10ms; --spin: 210deg; }
+.confetti i:nth-child(4) { --ox: 68%; --oy: 0%; --dx: 22px; --dy: -108px; --delay: 45ms; --spin: -190deg; }
+.confetti i:nth-child(5) { --ox: 86%; --oy: 0%; --dx: 38px; --dy: -78px; --delay: 20ms; --spin: 160deg; }
+.confetti i:nth-child(6) { --ox: 14%; --oy: 100%; --dx: -32px; --dy: 80px; --delay: 35ms; --spin: -170deg; }
+.confetti i:nth-child(7) { --ox: 32%; --oy: 100%; --dx: -10px; --dy: 100px; --delay: 15ms; --spin: 200deg; }
+.confetti i:nth-child(8) { --ox: 50%; --oy: 100%; --dx: 8px; --dy: 88px; --delay: 50ms; --spin: -140deg; }
+.confetti i:nth-child(9) { --ox: 68%; --oy: 100%; --dx: 24px; --dy: 104px; --delay: 25ms; --spin: 190deg; }
+.confetti i:nth-child(10) { --ox: 86%; --oy: 100%; --dx: 40px; --dy: 76px; --delay: 5ms; --spin: -210deg; }
+.confetti i:nth-child(11) { --ox: 0%; --oy: 28%; --dx: -52px; --dy: -46px; --delay: 40ms; --spin: 170deg; }
+.confetti i:nth-child(12) { --ox: 0%; --oy: 60%; --dx: -62px; --dy: 18px; --delay: 10ms; --spin: -200deg; }
+.confetti i:nth-child(13) { --ox: 0%; --oy: 88%; --dx: -44px; --dy: 56px; --delay: 55ms; --spin: 150deg; }
+.confetti i:nth-child(14) { --ox: 100%; --oy: 28%; --dx: 54px; --dy: -52px; --delay: 20ms; --spin: -180deg; }
+.confetti i:nth-child(15) { --ox: 100%; --oy: 60%; --dx: 64px; --dy: 14px; --delay: 48ms; --spin: 220deg; }
+.confetti i:nth-child(16) { --ox: 100%; --oy: 88%; --dx: 46px; --dy: 58px; --delay: 12ms; --spin: -160deg; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* It waits 120ms, until the card has almost landed */
+  .confetti.on i { animation: burst 750ms calc(var(--delay) + 120ms) cubic-bezier(.12, .72, .32, 1) both; }
+}
+@keyframes burst {
+  0% { transform: scale(.35); opacity: 0; }
+  12%, 62% { opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) rotate(var(--spin)); opacity: 0; }
+}
+
+/* The blue line shows where the card will land. It takes no space. */
+.landing { height: 2px; margin: -5px 0; border-radius: 4px; background: var(--blue); pointer-events: none; }
+
+.add { display: contents; }
+.add button {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: light-dark(#1a73e8, #2563eb);
+  color: white;
+  font: 500 12px system-ui, sans-serif;
+  cursor: pointer;
+}
+.add button:hover { background: light-dark(#1557b0, #1d4ed8); }
+.add input {
+  display: block;
+  width: calc(100% - 24px);
+  height: 36px;
+  margin: 12px 12px 0;
+  padding: 0 12px;
+  border: 1px solid light-dark(#8b929e, #7c766c);
+  border-radius: 6px;
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+}
+.add input::placeholder { color: var(--ink-2); opacity: 1; }
+.board :is(input, .add button):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+.board figcaption { max-width: 38.3em; margin: 1em 6% 0 auto; }
+.board [role=status] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Fingers need more room, and an iPhone zooms into text under 16px */
+@media (pointer: coarse) {
+  .card button { width: 44px; height: 44px; right: 0; bottom: 0; }
+  .add button { height: 40px; }
+  .add input { height: 44px; font-size: 16px; }
+}
+
+/* Without JavaScript the cards cannot move */
+@media (scripting: none) { .add button, .add input { display: none; } }
+
+pre {
+  margin: 0 0 1.2em;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  font: 15px/1.6 ui-monospace, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---- The end ---- */
+
+.beer {
+  display: inline-block;
+  padding: .6em 1.1em;
+  border-radius: 6px;
+  background: var(--gold);
+  color: var(--on-gold);
+  font-size: 24px;
+  line-height: 1.2;
+  text-decoration: none;
+}
+.beer:hover { text-decoration: underline; }
+
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .4em 2em;
+  padding: 1.4em 0 2.4em;
+  border-top: 1px solid var(--line);
+  font-size: 17px;
+}
+footer a { display: inline-block; padding: .3em 0; margin-right: 1.2em; }
+footer a:last-child { margin-right: 0; }
+footer p { margin: 0; padding: .3em 0; }
+
+@media (max-width: 760px) {
+  html { font-size: 118.75%; }
+  .stack { font-size: min(8.2vw, 60px); margin-bottom: 1.7em; }
+  .text { margin-right: 0; }
+  .columns { grid-template-columns: 1fr; gap: 12px; }
+  .column ul { min-height: 60px; }
+  .column:not(:last-child) .card button::before { content: "↓"; }
+  .board figcaption { margin-right: 0; }
+}
+</style>
+</head>
+
+<body>
+<main>
+
+<h1>I lost the vote</h1>
+
+<p class="stack"><span>Vanilla HTML, CSS and JS.</span> <span>Zero libs, zero frameworks.</span></p>
+
+<div class="text">
+  <p>It started with a project at work that had layers and layers of abstraction, plus a lot of JS and CSS libraries. I got into a long argument about it. I said we didn’t need all that, because plain JS and CSS already do the job, and the extra complexity would only give us more places for things to break.</p>
+
+  <p>Everyone else saw the libraries and the extra layers as the best technology available. Nobody was thinking about who would have to maintain it four or five years later. I lost the vote, so the system was built with all of it.</p>
+
+  <p>That frustrated me a lot. I told a friend the story and it turned into a kind of bet: I would show him what you can build in full vanilla. I needed a board to track my personal projects anyway, and that’s how Vanilla Board started.</p>
+</div>
+
+<figure class="board">
+  <p role="status"></p>
+  <div class="columns">
+
+    <div class="column">
+      <form class="add">
+        <header><h2 id="todo">To Do</h2> <button>+ Add task</button></header>
+        <input name="task" aria-label="New task" placeholder="Write a task" maxlength="120" autocomplete="off">
+      </form>
+      <ul role="list" aria-labelledby="todo">
+        <li class="card"><span class="project bicycle">Old bicycle</span><b>Find the right brake cable</b><small>Take the old one to the shop.</small></li>
+        <li class="card"><span class="project garden">Balcony garden</span><b>Buy soil and two big pots</b></li>
+        <li class="card"><b>Call the dentist</b></li>
+      </ul>
+    </div>
+
+    <div class="column">
+      <header><h2 id="progress">In Progress</h2></header>
+      <ul role="list" aria-labelledby="progress">
+        <li class="card"><span class="project bicycle">Old bicycle</span><b>Paint the frame</b><small>Two thin layers, not one thick.</small></li>
+        <li class="card"><span class="project garden">Balcony garden</span><b>Make space for the tomatoes</b></li>
+      </ul>
+    </div>
+
+    <div class="column">
+      <header><h2 id="done">Done</h2></header>
+      <ul role="list" aria-labelledby="done">
+        <li class="card"><span class="project bicycle">Old bicycle</span><b>Clean the chain</b></li>
+      </ul>
+      <div class="confetti" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+
+  </div>
+  <figcaption>This is a small version of my board. Move the cards around, nothing is saved.</figcaption>
+</figure>
+
+<div class="text">
+  <p>Back at work, someone who knew the project and the library left the team, and that knowledge was gone. The next person has to learn a new JS library and Tailwind just for that one project. Tailwind is the one that annoys me the most, because you can build a beautiful interface with plain CSS.</p>
+
+  <p>As a junior dev I also thought libraries were the answer to everything. I was only thinking about the software and forgot about the organization around it, which is where real life meets expectations.</p>
+
+  <p>Software like this is easy to build, but once the complexity reaches a certain level it’s a nightmare to maintain. I read an article that says 99% of our work is <a href="https://www.jitbit.com/alexblog/tailwind/">reverse engineering someone’s old code</a>, and I agree. Most of the life of a product is maintenance, so maintaining it is the work.</p>
+
+  <p>This is almost a manifesto, or a scream from someone who has worked with the web for nearly 20 years. I’m tired, but I still love creating things and solving people’s problems.</p>
+</div>
+
+<section>
+  <div class="text">
+    <h2>Run it</h2>
+    <p>You need <a href="https://nodejs.org">Node</a>. There are no dependencies to install and no build step. The board is made for one user, and your tasks are stored in files you can read.</p>
+<pre>git clone https://github.com/leandrorsampaio/VanillaBoard
+cd VanillaBoard
+node server.js</pre>
+    <p>Then open <code>localhost:3001</code>. <a href="https://github.com/leandrorsampaio/VanillaBoard">The code is on GitHub</a> under the MIT license.</p>
+  </div>
+</section>
+
+<section>
+  <div class="text">
+    <p>Vanilla Board is free. If you like it, you can buy me a beer.</p>
+    <a class="beer" href="https://buymeacoffee.com/lsampaio"><span aria-hidden="true">🍺</span> Buy me a beer</a>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <p>Vanilla Board · MIT license · © 2026 Leandro Rossi Sampaio</p>
+  <nav aria-label="Links">
+    <a href="https://github.com/leandrorsampaio/VanillaBoard">GitHub</a>
+    <a href="https://buymeacoffee.com/lsampaio">Support</a>
+  </nav>
+</footer>
+
+<script>
+const board = document.querySelector('.board');
+const lists = [...board.querySelectorAll('ul')];
+const done = lists.at(-1);
+const confetti = board.querySelector('.confetti');
+const spoken = board.querySelector('[role=status]');
+const lessMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+const nameOf = list => document.getElementById(list.getAttribute('aria-labelledby')).textContent;
+const titleOf = card => card.querySelector('b').textContent;
+
+// before = the card below it, or nothing for the end
+function move(card, list, before) {
+  if (before === card) before = card.nextElementSibling;
+  const cards = [...board.querySelectorAll('.card')];
+  const old = cards.map(c => c.getBoundingClientRect());
+  const finished = list === done && card.parentElement !== done;
+
+  card.style.translate = '';
+  list.insertBefore(card, before ?? null);
+  addArrow(card);
+
+  // The cards are in their new places. Slide them there from the old ones.
+  cards.forEach(c => c.getAnimations().forEach(a => a.cancel()));
+  if (!lessMotion.matches) cards.forEach((c, i) => {
+    const now = c.getBoundingClientRect();
+    const x = old[i].left - now.left, y = old[i].top - now.top;
+    if (x || y) c.animate({ translate: [`${x}px ${y}px`, '0px 0px'] }, { duration: 180, easing: 'ease-out' });
+  });
+  if (finished) celebrate(card);
+}
+
+function celebrate(card) {
+  const label = card.querySelector('.project');
+  confetti.className = 'confetti';
+  confetti.style.cssText = `left: ${card.offsetLeft}px; top: ${card.offsetTop}px; width: ${card.offsetWidth}px; height: ${card.offsetHeight}px`;
+  if (label) confetti.style.setProperty('--color', getComputedStyle(label).getPropertyValue('--color'));
+  void confetti.offsetWidth;   // so a second card starts it again
+  confetti.classList.add('on');
+  Promise.all(confetti.getAnimations({ subtree: true }).map(piece => piece.finished))
+    .then(() => confetti.classList.remove('on'), () => {});   // stopped by the next card: nothing to do
+}
+
+function tell(card) {
+  const list = card.parentElement;
+  spoken.textContent = `${titleOf(card)}: ${nameOf(list)}, ${[...list.children].indexOf(card) + 1} of ${list.children.length}`;
+}
+
+const nextList = card => lists[(lists.indexOf(card.parentElement) + 1) % lists.length];
+
+function addArrow(card) {
+  let arrow = card.querySelector('button');
+  if (!arrow) {
+    arrow = document.createElement('button');
+    arrow.type = 'button';
+    card.append(arrow);
+  }
+  arrow.setAttribute('aria-label', `Move “${titleOf(card)}” to ${nameOf(nextList(card))}`);
+}
+board.querySelectorAll('.card').forEach(addArrow);
+
+
+// 1. Press the arrow
+
+board.addEventListener('click', event => {
+  const arrow = event.target.closest('.card button');
+  if (!arrow) return;
+  const card = arrow.parentElement, list = nextList(card);
+  move(card, list, list.firstElementChild);
+  arrow.focus();   // a card that changes place loses the focus
+  tell(card);
+});
+
+
+// 2. Arrow keys, when the arrow of a card has the focus
+
+board.addEventListener('keydown', event => {
+  const arrow = event.target.closest('.card button');
+  if (!arrow || event.ctrlKey || event.metaKey || event.altKey) return;
+  const card = arrow.parentElement, list = card.parentElement;
+  const place = [...list.children].indexOf(card);
+
+  if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+    event.preventDefault();
+    const up = event.key === 'ArrowUp';
+    if (!(up ? card.previousElementSibling : card.nextElementSibling)) return;
+    move(card, list, list.children[up ? place - 1 : place + 2]);
+  } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault();
+    const other = lists[lists.indexOf(list) + (event.key === 'ArrowLeft' ? -1 : 1)];
+    if (!other) return;
+    move(card, other, other.children[place]);
+  } else return;
+
+  arrow.focus();
+  tell(card);
+});
+
+
+// 3. Drag, with a mouse, a pen or a finger.
+// A finger has to hold the card for a moment. Before that, it is scrolling.
+
+const landing = document.createElement('li');
+landing.className = 'landing';
+let drag = null;
+
+board.addEventListener('pointerdown', event => {
+  const card = event.target.closest('.card');
+  if (!card || drag || event.button || event.target.closest('button')) return;
+  drag = { card, id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.pageX, startY: event.pageY };
+  if (event.pointerType === 'touch') drag.timer = setTimeout(lift, 250);
+});
+
+addEventListener('pointermove', event => {
+  if (event.pointerId !== drag?.id) return;
+  drag.x = event.clientX;
+  drag.y = event.clientY;
+  if (drag.lifted || Math.hypot(event.pageX - drag.startX, event.pageY - drag.startY) < 6) return;
+  event.pointerType === 'touch' ? drop(false) : lift();
+});
+
+addEventListener('pointerup', event => { if (event.pointerId === drag?.id) drop(true); });
+addEventListener('pointercancel', event => { if (event.pointerId === drag?.id) drop(false); });
+addEventListener('keydown', event => { if (drag && event.key === 'Escape') drop(false); });
+board.addEventListener('touchmove', event => { if (drag?.lifted && event.cancelable) event.preventDefault(); }, { passive: false });
+board.addEventListener('contextmenu', event => { if (drag) event.preventDefault(); });
+
+function lift() {
+  drag.lifted = true;
+  drag.card.classList.add('held');
+  follow();
+}
+
+// Runs once per frame while a card is in the air
+function follow() {
+  if (!drag?.lifted) return;
+  const { card, x, y, startX, startY } = drag;
+
+  // Near the edge of the window: scroll, if there is more board that way
+  const box = board.querySelector('.columns').getBoundingClientRect();
+  if (y < 60 && box.top < 0) scrollBy(0, -6);
+  if (y > innerHeight - 60 && box.bottom > innerHeight) scrollBy(0, 6);
+
+  card.style.translate = `${x + scrollX - startX}px ${y + scrollY - startY}px`;
+
+  const list = document.elementFromPoint(x, y)?.closest('.column')?.querySelector('ul');
+  if (list) {
+    const below = [...list.querySelectorAll('.card:not(.held)')].find(other => {
+      const { top, height } = other.getBoundingClientRect();
+      return y < top + height / 2;
+    });
+    list.insertBefore(landing, below ?? null);
+  } else landing.remove();
+
+  requestAnimationFrame(follow);
+}
+
+function drop(keep) {
+  const { card, lifted, timer } = drag;
+  clearTimeout(timer);
+  drag = null;
+  if (!lifted) return;
+
+  card.classList.remove('held');
+  const list = keep && landing.parentElement;
+  const before = landing.nextElementSibling;
+  landing.remove();
+  if (list) move(card, list, before);
+  else move(card, card.parentElement, card.nextElementSibling);   // back home
+  tell(card);
+}
+
+
+// 4. Add a task
+
+board.querySelector('form').addEventListener('submit', event => {
+  event.preventDefault();
+  const input = event.target.elements.task;
+  const title = input.value.trim();
+  input.value = '';
+  input.focus();
+  if (!title) return;
+
+  const card = document.createElement('li');
+  const name = document.createElement('b');
+  card.className = 'card';
+  name.textContent = title;
+  card.append(name);
+  move(card, lists[0], lists[0].firstElementChild);
+  tell(card);
+});
+</script>
+</body>
+</html>

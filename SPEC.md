@@ -83,6 +83,8 @@ A local web-based kanban task tracker used as a browser homepage. Features: drag
 ├── VISION.md
 ├── FUTURE.md
 ├── CHANGELOG.md
+├── docs/index.html                # The project page for GitHub Pages (main, /docs): one file, no build, not served by the app
+├── docs/.nojekyll                 # Tells GitHub Pages to serve the files as they are
 ├── docs/design/                   # COMPONENT_CATALOG.md, AI_ASSISTANT.md
 ├── data/                          # DATA_DIR env, or the path in a gitignored .data-folder file, overrides this location
 │   ├── install.json               # gitignored — which storage driver this install uses; absent = json

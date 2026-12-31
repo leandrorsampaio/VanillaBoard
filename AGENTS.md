@@ -39,6 +39,7 @@ If the task is small (typo, copy edit, a single CSS tweak), this file alone is u
 | [CHANGELOG.md](CHANGELOG.md) | One line per shipped version. | "When did X ship?" / "What did v2.X do?" |
 | [FUTURE.md](FUTURE.md) | Deferred feature ideas not yet picked up. | Considering a feature that may already be parked. |
 | [README.md](README.md) | Public-facing readme + quickstart. | Rarely needed for code work. |
+| [docs/index.html](docs/index.html) | The project page (GitHub Pages): a personal letter with a small working board. The author's own words and name: do not rewrite the text. Its board and confetti are a small copy of the app's. | Only when asked about that page. |
 | [docs/design/COMPONENT_CATALOG.md](docs/design/COMPONENT_CATALOG.md) | Exhaustive catalog of every UI component, state, and page layout. | Touching any component's CSS or markup. |
 | [docs/design/AI_ASSISTANT.md](docs/design/AI_ASSISTANT.md) | AI assistant design spec: intent, data models, degradation contract, phase plan. | Any work on the AI feature. |
 

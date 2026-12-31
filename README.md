@@ -147,7 +147,8 @@ node scripts/check-private.js --all   # check everything, history included
 - [VISION.md](VISION.md) — strategic intent, audience, principles, dark-mode plan.
 - [CHANGELOG.md](CHANGELOG.md) — one line per shipped version.
 - [FUTURE.md](FUTURE.md) — deferred ideas.
-- [docs/design/](docs/design/) — live design hire engagement (brief, component catalog, prompts).
+- [docs/index.html](docs/index.html) — the project page: why this exists, with a small working board.
+- [docs/design/](docs/design/) — component catalog and the design of the AI assistant.
 
 ---
 
