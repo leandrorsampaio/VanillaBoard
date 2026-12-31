@@ -3983,8 +3983,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 
 /* Preview is for reviewing, not editing: the controls that change the board
    are out of reach until you leave. */
-body.--previewing .column__addBtn,
-body.--previewing .column__archiveBtn {
+body.--previewing kanban-column > [slot="actions"] {
     visibility: hidden;
 }
 

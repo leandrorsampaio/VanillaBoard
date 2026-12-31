@@ -1,6 +1,6 @@
 # SPEC — Project Specification
 
-**Version:** 2.73.0
+**Version:** 2.73.1
 **Last Updated:** 2026-12-31
 
 ---
@@ -887,7 +887,7 @@ Pending proposals rendered **on the board, where they would land**, instead of a
 | `delete` | Dashed red border, title struck through |
 | untouched | Dimmed to 0.4 — the board stays readable, it just isn't the subject |
 
-Each annotated card carries ✓ / ✕ for a per-card decision; the bar carries *Apply all* / *Discard all*.
+Each annotated card carries ✓ / ✕ for a per-card decision; the bar carries *Apply all* / *Discard all*. What else changes the board is out of reach until you leave: the *Add task* and *Archive* buttons are hidden, and `n`, `Cmd/Ctrl+←/→` and dragging do nothing.
 
 **`public/js/board-preview.js` is the pure half** — tasks + proposals → a per-column render plan, no DOM, no fetch, unit tested. `app.js` owns the DOM half; a non-null `previewPlan` is the single source of truth for "the board is in preview mode".
 

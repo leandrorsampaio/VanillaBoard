@@ -79,4 +79,12 @@ describe('design system', () => {
         }
         assert.deepStrictEqual([...missing], []);
     });
+
+    it('styles no element that is gone', () => {
+        // Only block__element names: modifiers are often put together in code.
+        const markup = everything.filter(({ file }) => !file.endsWith('.css')).map(({ text }) => text).join('\n');
+        const css = sources.filter(({ file }) => file.endsWith('.css')).map(({ css }) => css).join('\n');
+        const names = new Set([...css.matchAll(/\.([a-z]\w*__\w+)/gi)].map(([, name]) => name));
+        assert.deepStrictEqual([...names].filter(name => !markup.includes(name)), []);
+    });
 });

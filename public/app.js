@@ -1496,12 +1496,13 @@ import {
         initShortcuts({
             alias: activeProfile?.alias || '',
             board: {
-                quickAdd: () => openAddTaskModal(
+                // Neither while previewing: see body.--previewing in styles.css
+                quickAdd: () => !previewPlan && openAddTaskModal(
                     elements,
                     () => openDeleteConfirmation(elements, renderAllColumns),
                     handleTaskFormSubmit
                 ),
-                moveCard: (taskId, newStatus, newPosition) => moveTask(taskId, newStatus, newPosition)
+                moveCard: (taskId, newStatus, newPosition) => !previewPlan && moveTask(taskId, newStatus, newPosition)
             }
         });
 
