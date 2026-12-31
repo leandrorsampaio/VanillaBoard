@@ -387,7 +387,7 @@ class AssistantDock extends HTMLElement {
             const dropped = skipped.includes(sk.id);
             return `
                 <div class="assistant__skillRow js-skillRow${on ? ' --on' : ''}${dropped ? ' --dropped' : ''}"
-                     data-skill-id="${escapeHtml(sk.id)}" data-always-on="${sk.alwaysOn}"
+                     data-skill-id="${escapeHtml(sk.id)}" data-always-on="${escapeHtml(String(sk.alwaysOn))}"
                      role="button" tabindex="${sk.alwaysOn ? -1 : 0}"
                      ${dropped ? 'title="Too long to fit alongside your other skills — it was not sent"' : ''}>
                     <span class="assistant__skillCheck">${on ? '✓' : ''}</span>
@@ -484,9 +484,10 @@ class AssistantDock extends HTMLElement {
         // Memories were missing here, so an interview turn — which produces
         // nothing else — showed no sign of having done anything at all.
         if (message.memoriesAdded) outcomes.push(`${message.memoriesAdded} to remember — approve in Config`);
+        if (message.truncated) outcomes.push('This reply was cut off and part of it is missing');
 
         return `
-            <div class="assistant__message --${message.role}">
+            <div class="assistant__message --${escapeHtml(message.role)}">
                 <div class="assistant__messageText">${message.role === 'assistant'
                     ? renderInlineMarkdown(message.content)
                     : escapeHtml(message.content)}</div>

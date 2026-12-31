@@ -13,6 +13,8 @@
  * Pure module: no DOM, no fetch, no state.
  */
 
+import { toDate } from './utils.js';
+
 /** A card untouched for this long is stale enough to mention. */
 export const STALE_DAYS = 14;
 
@@ -32,7 +34,7 @@ export const MAX_SUGGESTIONS = 3;
  */
 export function daysSinceActivity(task, now) {
     const stamps = [task.createdDate, ...(task.log || []).map(entry => entry.date)]
-        .map(value => Date.parse(value))
+        .map(value => toDate(value).getTime())
         .filter(value => !isNaN(value));
     if (stamps.length === 0) return 0;
     return Math.floor((now - Math.max(...stamps)) / 86400000);

@@ -217,3 +217,25 @@ describe('escapeHtml', () => {
         assert.strictEqual(escapeHtml(0), '0');
     });
 });
+
+describe('moveProfileSettings', () => {
+    it('moves one profile\'s keys to its new address and touches no other', async () => {
+        const { moveProfileSettings } = await import('../../public/js/utils.js');
+        const store = Object.create({
+            getItem(key) { return this[key]; },
+            setItem(key, value) { this[key] = value; },
+            removeItem(key) { delete this[key]; }
+        });
+        Object.assign(store, { 'work:theme': 'dark', 'work:checklistConfig': '[1]', 'job:theme': 'left over', 'job:showNotes': 'true', 'work2:theme': 'paper', lastRecurrentReset: '5' });
+        const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+        Object.defineProperty(globalThis, 'localStorage', { value: store, configurable: true });
+        try {
+            moveProfileSettings('work', 'job');
+        } finally {
+            if (before) Object.defineProperty(globalThis, 'localStorage', before);
+            else delete globalThis.localStorage;
+        }
+        assert.deepStrictEqual({ ...store },
+            { 'job:theme': 'dark', 'job:checklistConfig': '[1]', 'work2:theme': 'paper', lastRecurrentReset: '5' });
+    });
+});

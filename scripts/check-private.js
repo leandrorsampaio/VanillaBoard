@@ -34,7 +34,7 @@ const isRealToken = token => /\d/.test(token) && !/x{6}|EXAMPLE/i.test(token);
 const USER = String.raw`([\p{L}\p{N}_][\p{L}\p{N}_.-]*)`;
 
 const PATTERNS = [
-    { rule: 'macOS home folder path', regex: new RegExp(String.raw`(?<![\w.}-])/Users/${USER}`, 'gu'), test: m => isRealUser(m[1]) },
+    { rule: 'macOS home folder path', regex: new RegExp(String.raw`(?<![.}-])/Users/${USER}`, 'gu'), test: m => isRealUser(m[1]) },
     {
         rule: 'Linux home folder path',
         // Stricter about what comes before: `/api/home/x` and `host:3001/home/x` are URLs.
@@ -43,13 +43,18 @@ const PATTERNS = [
     },
     { rule: 'Windows home folder path', regex: new RegExp(String.raw`(?<![A-Za-z])[A-Za-z]:[\\/]+Users[\\/]+${USER}`, 'giu'), test: m => isRealUser(m[1]) },
     { rule: 'API key (sk-)', regex: /(?<![\w-])sk-[A-Za-z0-9_-]{20,}/g, test: m => isRealToken(m[0]) },
+    { rule: 'Groq API key', regex: /(?<![A-Za-z0-9])gsk_[A-Za-z0-9]{40,}/g, test: m => isRealToken(m[0]) },
+    { rule: 'Google API key', regex: /(?<![A-Za-z0-9])AIza[A-Za-z0-9_-]{35}/g, test: m => isRealToken(m[0]) },
     { rule: 'GitHub token', regex: /(?<![A-Za-z0-9])(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})/g, test: m => isRealToken(m[0]) },
     { rule: 'AWS access key', regex: /(?<![A-Za-z0-9])AKIA[0-9A-Z]{16}(?![0-9A-Z])/g, test: m => !m[0].includes('EXAMPLE') },
-    { rule: 'private key block', regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY( BLOCK)?-----/g, test: () => true }
+    { rule: 'private key block', regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY( BLOCK)?-----/g, test: () => true },
+    // Every task, the notes and the AI key, whatever the file is called.
+    { rule: 'backup of a board', regex: /"format"\s*:\s*"(vanilla-board|mydesktop)-backup"/g, test: () => true }
 ];
 
 const FORBIDDEN_FILES = [
     { rule: 'file under data/', regex: /(^|\/)data\//i },
+    { rule: 'export, backup or database of a board', regex: /(^|\/)(safety-copies\/|(vanilla-board|mydesktop)-[^/]*\.json$|tracker\.db[^/]*$)/i },
     { rule: 'local settings or secrets file', regex: /(^|\/)(wrangler\.jsonc|\.data-folder|\.env[^/]*|\.dev\.vars[^/]*)(\/|$)/i }
 ];
 
@@ -114,6 +119,16 @@ function checkFileName(name, where = mask(name)) {
 
 const isBinary = buffer => buffer.subarray(0, 8000).includes(0);
 
+/** The encoding a UTF-16 byte order mark names, or null. Such text is full of zero bytes. */
+const utf16 = buffer => ({ fffe: 'utf-16le', feff: 'utf-16be' })[buffer.toString('hex', 0, 2)] || null;
+
+/** Checks a whole file's bytes, unless it is binary. */
+function checkContent(where, buffer) {
+    const encoding = utf16(buffer);
+    if (encoding) checkText(where, new TextDecoder(encoding).decode(buffer));
+    else if (!isBinary(buffer)) checkText(where, buffer.toString('utf8'));
+}
+
 /** Runs git; any failure throws, so the check can never pass by accident. */
 function git(args, input) {
     try {
@@ -134,7 +149,11 @@ function checkStaged() {
         const name = paths[paths.length - 1];
         if (status === 'D') continue;
         checkFileName(name);
-        if (newMode === '160000' || isBinary(git(['cat-file', 'blob', oid]))) continue;
+        if (newMode === '160000') continue;
+        const blob = git(['cat-file', 'blob', oid]);
+        // git cannot diff UTF-16 by line, so all of it is checked.
+        if (utf16(blob)) checkContent(mask(name), blob);
+        if (utf16(blob) || isBinary(blob)) continue;
 
         const diff = git(['diff', '--cached', '-U0', '-M', '--inter-hunk-context=0', '--text',
             '--no-color', '--no-ext-diff', '--no-textconv', '--', ...paths]).toString('utf8');
@@ -201,8 +220,7 @@ function checkAll() {
     // Tracked files with edits that are not staged yet.
     for (const name of fields(['diff', '--name-only', '-z', '--diff-filter=d', '--ignore-submodules'])) {
         if (!fs.lstatSync(name).isFile()) continue;
-        const content = fs.readFileSync(name);
-        if (!isBinary(content)) checkText(mask(name), content.toString('utf8'));
+        checkContent(mask(name), fs.readFileSync(name));
     }
 
     const commits = git(['rev-list', '--branches', '--tags']).toString().split('\n').filter(Boolean);
@@ -213,11 +231,10 @@ function checkAll() {
             add(mode, oid, entry.slice(tab + 1), `${commit.slice(0, 7)}:`);
         }
     }
-    readObjects([...blobs.keys()]).forEach((content, i) => {
-        if (!isBinary(content)) checkText([...blobs.values()][i], content.toString('utf8'));
-    });
+    readObjects([...blobs.keys()]).forEach((content, i) => checkContent([...blobs.values()][i], content));
 
-    // Commit and annotated tag messages: everything after the header block.
+    // Commits and annotated tags: who made them (each identity once, from the
+    // header block) and the message, which is everything after it.
     const tags = [];
     for (const ref of git(['for-each-ref', '--format=%(objecttype) %(objectname) %(refname:short)', 'refs/heads', 'refs/tags']).toString().split('\n').filter(Boolean)) {
         const [type, oid, name] = ref.split(' ');
@@ -225,9 +242,17 @@ function checkAll() {
         if (type === 'tag') tags.push(oid);
     }
     const messages = [...commits, ...tags];
+    const identities = new Set();
     readObjects(messages).forEach((content, i) => {
         const text = content.toString('utf8');
-        checkText(`${i < commits.length ? 'commit' : 'tag'} ${messages[i].slice(0, 7)} message`, text.slice(text.indexOf('\n\n') + 2));
+        const body = text.indexOf('\n\n') + 2;
+        const where = `${i < commits.length ? 'commit' : 'tag'} ${messages[i].slice(0, 7)}`;
+        for (const [, role, identity] of text.slice(0, body).matchAll(/^(author|committer|tagger) (.*>)/gm)) {
+            if (identities.has(identity)) continue;
+            identities.add(identity);
+            for (const rule of rulesHit(identity)) findings.add(`${where} ${role}  ${rule}`);
+        }
+        checkText(`${where} message`, text.slice(body));
     });
 }
 

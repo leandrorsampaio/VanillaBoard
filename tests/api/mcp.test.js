@@ -294,6 +294,21 @@ describe('mcp.js against a running board', () => {
         assert.strictEqual((await mcp.call('get_notes', { nope: 1 })).isError, true);
     });
 
+    it('drops a call cancelled while it waited, and goes on with the next', async () => {
+        const add = (id, title) => JSON.stringify({
+            jsonrpc: '2.0', id, method: 'tools/call',
+            params: { name: 'create_tasks', arguments: { profile: 'Work', tasks: [{ title }] } }
+        });
+        const cancel = (requestId) => JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId } });
+        const seen = mcp.unasked.length;
+        mcp.write([add('a', 'Before the stop'), add('b', 'Stopped'), cancel('b'), cancel('unknown')].join('\n'));
+        assert.strictEqual((await mcp.call('get_overview', {})).isError, false);
+        assert.deepStrictEqual(mcp.unasked.slice(seen).map(reply => reply.id), ['a']);
+        const titles = (await tasks()).map(t => t.title);
+        assert.ok(titles.includes('Before the stop'));
+        assert.ok(!titles.includes('Stopped'));
+    });
+
     it('finishes the calls in progress when stdin closes', async () => {
         const other = startMcp(board.base);
         const answers = [other.call('get_overview', {}), other.call('create_tasks', { profile: 'Work', tasks: [{ title: 'Last words' }] })];

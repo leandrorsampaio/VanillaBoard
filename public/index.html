@@ -94,6 +94,8 @@
     <modal-dialog class="js-taskModal" size="large">
         <h2 slot="title" class="taskForm__title js-taskTitle" contenteditable="true" data-placeholder="New task" spellcheck="false"></h2>
         <form class="taskForm js-taskForm">
+            <!-- Why the last save failed, and what is stored now if it changed elsewhere -->
+            <p class="taskForm__note js-taskFormNote" role="alert" hidden></p>
             <!-- Shown while files are dragged anywhere over the dialog -->
             <div class="taskForm__dropOverlay js-taskDropOverlay" hidden aria-hidden="true">
                 <svg-icon icon="paperclip" size="28"></svg-icon>
@@ -361,12 +363,12 @@
                 <div class="generalConfig__thresholds">
                     <div class="generalConfig__thresholdRow">
                         <span class="generalConfig__thresholdLabel --urgent">Urgent (red)</span>
-                        <input type="number" class="js-deadlineUrgentHours" min="1" max="999" />
+                        <input type="number" class="js-deadlineUrgentHours" aria-label="Urgent, hours" min="1" max="999" />
                         <span>hours</span>
                     </div>
                     <div class="generalConfig__thresholdRow">
                         <span class="generalConfig__thresholdLabel --warning">Warning (yellow)</span>
-                        <input type="number" class="js-deadlineWarningHours" min="1" max="999" />
+                        <input type="number" class="js-deadlineWarningHours" aria-label="Warning, hours" min="1" max="999" />
                         <span>hours</span>
                     </div>
                 </div>

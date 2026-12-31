@@ -8,7 +8,8 @@
  *   restore-task (bubbles, composed) — { detail: { taskId } }
  */
 import { attachmentUrl } from '../../js/api.js';
-import { formatBytes } from '../../js/utils.js';
+import { getCompletedDate } from '../../js/archive-page.js';
+import { formatBytes, localDay, toDate } from '../../js/utils.js';
 
 class ArchiveRow extends HTMLElement {
     /** @type {[string, string]|null} Cached [html, css] templates */
@@ -85,17 +86,10 @@ class ArchiveRow extends HTMLElement {
         if (chevron) chevron.classList.toggle('--open', this._expanded);
     }
 
-    _getCompletedDate(task) {
-        if (task.log && task.log.length > 0) {
-            return task.log[task.log.length - 1].date;
-        }
-        return task.createdDate ? task.createdDate.split('T')[0] : '';
-    }
-
     _formatDate(dateStr) {
         if (!dateStr) return '';
         try {
-            return new Date(dateStr).toLocaleDateString('en-US', {
+            return toDate(dateStr).toLocaleDateString('en-US', {
                 month: 'short', day: 'numeric', year: 'numeric'
             });
         } catch {
@@ -146,8 +140,7 @@ class ArchiveRow extends HTMLElement {
         // Completed date
         const dateEl = this.shadowRoot.querySelector('.js-date');
         if (dateEl) {
-            const rawDate = this._getCompletedDate(task);
-            dateEl.textContent = this._formatDate(rawDate);
+            dateEl.textContent = this._formatDate(getCompletedDate(task));
         }
 
         // Panel: description
@@ -166,10 +159,10 @@ class ArchiveRow extends HTMLElement {
         if (metaEl) {
             const parts = [];
             if (task.createdDate) {
-                parts.push(`Created: ${this._formatDate(task.createdDate.split('T')[0])}`);
+                parts.push(`Created: ${this._formatDate(task.createdDate)}`);
             }
             if (task.deadline) {
-                parts.push(`Deadline: ${this._formatDate(task.deadline.split('T')[0])}`);
+                parts.push(`Deadline: ${this._formatDate(task.deadline)}`);
             } else {
                 parts.push('Deadline: None');
             }
@@ -187,7 +180,7 @@ class ArchiveRow extends HTMLElement {
                 <div class="archiveRow__attachmentsTitle">Files</div>
                 ${files.map(a => `
                     <a class="archiveRow__attachment"
-                       href="${attachmentUrl(task.id, a.id)}"
+                       href="${this._escapeHtml(attachmentUrl(task.id, a.id))}"
                        target="_blank" rel="noopener"
                        title="${this._escapeHtml(a.name)}">
                         <span class="archiveRow__attachmentName">${this._escapeHtml(a.name)}</span>
@@ -204,7 +197,7 @@ class ArchiveRow extends HTMLElement {
                 const reversedLog = [...task.log].reverse();
                 const entriesHtml = reversedLog.map(entry => `
                     <div class="archiveRow__logEntry">
-                        <span class="archiveRow__logDate">${entry.date || ''}</span>
+                        <span class="archiveRow__logDate">${localDay(entry.date)}</span>
                         ${this._escapeHtml(entry.action || '')}
                     </div>
                 `).join('');

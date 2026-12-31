@@ -45,6 +45,47 @@ h3 {
     opacity: 1;
 }
 
+.notes__conflict {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+    margin-bottom: var(--space-12);
+    padding: var(--space-12);
+    border: 1px solid var(--color-accent-warning, #f59e0b);
+    border-radius: var(--radius-md);
+}
+
+.notes__conflict[hidden] {
+    display: none;
+}
+
+.notes__conflictText {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--color-text-primary, #111827);
+    font-size: var(--text-body);
+}
+
+/* Mirrors the design system's small button; document `.btn` rules do not cross
+   the shadow boundary. */
+.notes__conflictBtn {
+    min-height: var(--control-height-sm);
+    padding: 0 var(--space-12);
+    border: 1px solid var(--color-border, #e5e7eb);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-primary, #fff);
+    color: var(--color-text-secondary, #4b5563);
+    font-family: inherit;
+    font-size: var(--text-small);
+    font-weight: var(--font-weight-medium);
+    cursor: pointer;
+}
+
+.notes__conflictBtn:hover {
+    background: var(--color-bg-tertiary, #f3f4f6);
+    color: var(--color-text-primary, #111827);
+}
+
 .notes__textarea {
     box-sizing: border-box;
     width: 100%;

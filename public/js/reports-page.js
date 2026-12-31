@@ -138,6 +138,13 @@ export async function initReportsPage(pageViewEl, { elements }) {
     // Delete report
     pageViewEl.addEventListener('delete-report', async (e) => {
         const { reportId } = e.detail;
+        const confirmed = await openConfirmDialog({
+            title: 'Delete report',
+            message: `Delete "${reports.find(r => r.id === reportId)?.title}"? This cannot be undone. Its tasks are not changed.`,
+            confirmLabel: 'Delete'
+        });
+        if (!confirmed) return;
+
         try {
             await deleteReportApi(reportId);
             reports = reports.filter(r => r.id !== reportId);

@@ -29,6 +29,10 @@ class TaskCard extends HTMLElement {
         if (!this.hasAttribute('tabindex')) this.setAttribute('tabindex', '0');
         this.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' && e.composedPath()[0] === this) {
+                // The dialog opens during this very keypress. Without these two
+                // the same Enter also reaches it, and saves and closes it.
+                e.preventDefault();
+                e.stopPropagation();
                 this.dispatchEvent(new CustomEvent('request-edit', {
                     bubbles: true,
                     composed: true,

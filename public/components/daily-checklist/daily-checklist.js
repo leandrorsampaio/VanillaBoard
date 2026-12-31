@@ -67,10 +67,27 @@ class DailyChecklist extends HTMLElement {
         }
     }
 
+    /**
+     * Applies the daily reset to a page that stayed open, and shows the stored
+     * ticks. Changes the boxes in place, so focus stays where it is.
+     */
+    refresh() {
+        if (!this.listElement) return;   // template not loaded yet
+        this.checkDailyReset();
+        const checkedItems = this.getRecurrentTasksState();
+        Array.from(this.listElement.children).forEach((li, index) => {
+            const isChecked = Boolean(checkedItems[index]);
+            li.querySelector('input').checked = isChecked;
+            li.classList.toggle('--checked', isChecked);
+        });
+    }
+
     toggleRecurrentTask(index, checked) {
+        this.checkDailyReset();   // or the next reset would take this tick with yesterday's
         const state = this.getRecurrentTasksState();
         state[index] = checked;
         localStorage.setItem(this.storagePrefix + 'recurrentTasksChecked', JSON.stringify(state));
+        this.refresh();
     }
 
     checkDailyReset() {
@@ -115,21 +132,17 @@ class DailyChecklist extends HTMLElement {
             const hasUrl = /^https?:\/\//i.test(url);
 
             li.innerHTML = `
-                <input type="checkbox" ${isChecked ? 'checked' : ''} />
+                <input type="checkbox" aria-label="${escapeHtml(task.text)}" ${isChecked ? 'checked' : ''} />
                 <span class="dailyChecklist__text">${escapeHtml(task.text)}</span>
                 ${hasUrl ? `<a href="${escapeHtml(url)}" target="_blank" class="dailyChecklist__link" title="Open link">↗</a>` : ''}
             `;
 
             li.querySelector('input').addEventListener('change', (e) => {
                 this.toggleRecurrentTask(index, e.target.checked);
-                li.classList.toggle('--checked', e.target.checked);
             });
 
             li.querySelector('.dailyChecklist__text').addEventListener('click', () => {
-                const checkbox = li.querySelector('input');
-                checkbox.checked = !checkbox.checked;
-                this.toggleRecurrentTask(index, checkbox.checked);
-                li.classList.toggle('--checked', checkbox.checked);
+                this.toggleRecurrentTask(index, !li.querySelector('input').checked);
             });
 
             this.listElement.appendChild(li);

@@ -413,7 +413,8 @@ export async function send(text) {
         // the view's own outcome line would repeat it word for word.
         tasksAdded: synthetic ? 0 : tasks.length,
         proposalsAdded: synthetic ? 0 : proposals.length,
-        memoriesAdded: synthetic ? 0 : memories.length
+        memoriesAdded: synthetic ? 0 : memories.length,
+        truncated: result.data.truncated
     });
 
     if (turnUsage) {

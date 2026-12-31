@@ -197,6 +197,13 @@ describe('board-preview', () => {
             assert.match(text, /category → Development/);
         });
 
+        it('shows a new description in full, since applying it replaces the old one', async () => {
+            const { describeProposal } = await import(MODULE_URL);
+            const text = 'Call the shop. '.repeat(30);
+            assert.ok(describeProposal(proposal('p', 'update', 'a', { description: text }), LOOKUPS).includes(text));
+            assert.strictEqual(describeProposal(proposal('p', 'update', 'a', { description: '' }), LOOKUPS), 'clear description');
+        });
+
         it('reads clearing a field as clearing, not as "→ null"', async () => {
             const { describeProposal } = await import(MODULE_URL);
             const text = describeProposal(

@@ -1097,6 +1097,24 @@ daily-checklist.sidebar__section {
     padding: var(--space-16) var(--space-32) var(--space-32);
 }
 
+/* Why a save failed. May hold a whole description that was changed elsewhere. */
+.taskForm__note {
+    margin: 0 0 var(--space-16);
+    padding: var(--space-12);
+    max-height: var(--size-surface-lg);
+    overflow-y: auto;
+    border: 1px solid var(--color-accent-error);
+    border-radius: var(--radius-md);
+    color: var(--color-text-primary);
+    font-size: var(--text-body);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.taskForm__note[hidden] {
+    display: none;
+}
+
 /* Inline-editable task title — lives in the modal header (replaces the old
    static "Add Task" label and the body Title field). Looks like a heading;
    the whole area is click-to-edit; no input chrome — just a subtle hover. */
@@ -1232,8 +1250,23 @@ daily-checklist.sidebar__section {
     color: var(--color-text-primary);
 }
 
-.taskForm__priorityToggle input[type="checkbox"] {
-    display: none;
+/* Hidden from sight only: Tab still reaches these inputs, and the pill or star
+   beside the focused one shows the focus ring. */
+.taskForm__priorityToggle input,
+.taskForm__categoryPill input,
+.taskForm__epicPill input,
+.taskForm__pointPill input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.taskForm__priorityToggle input:focus-visible ~ span,
+.taskForm__categoryPill input:focus-visible + span,
+.taskForm__epicPill input:focus-visible + span,
+.taskForm__pointPill input:focus-visible + span {
+    outline: 2px solid var(--color-accent-primary);
+    outline-offset: 2px;
 }
 
 .taskForm__priorityToggle svg-icon {
@@ -1261,10 +1294,6 @@ daily-checklist.sidebar__section {
     display: inline-flex !important;
     margin-bottom: 0 !important;
     cursor: pointer;
-}
-
-.taskForm__categoryPill input[type="radio"] {
-    display: none;
 }
 
 .taskForm__categoryPill span {
@@ -1308,10 +1337,6 @@ daily-checklist.sidebar__section {
     display: inline-flex !important;
     margin-bottom: 0 !important;
     cursor: pointer;
-}
-
-.taskForm__epicPill input[type="radio"] {
-    display: none;
 }
 
 /* Same colour standard as the task-card epic bar: a tinted background + the
@@ -3218,7 +3243,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 
 .dashboardPage__main {
     display: grid;
-    grid-template-columns: 1fr 300px;
+    grid-template-columns: minmax(0, 1fr) 300px;
     gap: var(--space-16);
     align-items: start;
 }
@@ -4241,10 +4266,6 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     display: inline-flex !important;
     margin-bottom: 0 !important;
     cursor: pointer;
-}
-
-.taskForm__pointPill input[type="radio"] {
-    display: none;
 }
 
 /* No colour: colour means epic and priority. Selection reads as a filled

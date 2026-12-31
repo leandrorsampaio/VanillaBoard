@@ -61,7 +61,7 @@ function makeRequest(method, urlPath, body = null) {
 const get = (p) => makeRequest('GET', p);
 const post = (p, body) => makeRequest('POST', p, body);
 
-/** ISO date-only, matching how the app writes log entries. */
+/** A bare UTC day, as log entries were written up to 2.70. Old data still has them. */
 const logDate = (daysAgo) => new Date(Date.now() - daysAgo * DAY).toISOString().split('T')[0];
 
 async function seedTasks(list) {
@@ -174,7 +174,7 @@ describe('Report periods', () => {
         });
 
         it('counts work finished today, even against a period that started today', async () => {
-            // The trap: log entries are date-only, so they parse to midnight.
+            // The trap: old log entries are date-only, so they parse to midnight.
             // Compared against an exact period start of, say, 15:20 today,
             // everything finished today would be ruled out — silently dropping
             // a day of work from a report shown to a manager.
@@ -190,15 +190,15 @@ describe('Report periods', () => {
             assert.deepStrictEqual(res.body.activity.completed.map(t => t.title), ['Finished today']);
         });
 
-        it('floors the period in UTC, matching how log dates are written', async () => {
-            // Log entries are `new Date().toISOString().split('T')[0]` — UTC
+        it('floors the period in UTC, matching how old log dates were written', async () => {
+            // Old log entries are `new Date().toISOString().split('T')[0]` — UTC
             // dates. Flooring the period in *local* time mixes the two: east of
             // Greenwich, local midnight is later than the UTC midnight it is
             // compared against, so work logged that day is ruled out. It bites
             // hardest in the small hours, when the local and UTC dates differ.
             await generate();
 
-            // Deliberately the UTC date, exactly as the app records it.
+            // Deliberately the UTC date, exactly as the app recorded it.
             const utcToday = new Date().toISOString().split('T')[0];
             await seedTasks([task({
                 title: 'Logged with a UTC date',

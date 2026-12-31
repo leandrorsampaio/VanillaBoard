@@ -13,6 +13,7 @@
  *   open()   — show and focus the input
  *   close()  — hide and restore previous focus
  *   toggle()
+ *   giveBack(text) — a line that was not saved, to try again
  *
  * Events dispatched:
  *   capture-submit (bubbles, composed) — { detail: { text } }
@@ -29,6 +30,8 @@ class QuickCapture extends HTMLElement {
         super();
         this.attachShadow({ mode: 'open' });
         this._open = false;
+        /** @type {string[]} Lines given back, the next one first */
+        this._unsaved = [];
         /** @type {Element|null} Focus to restore on close */
         this._previousFocus = null;
         this._onDocKeydown = this._handleDocKeydown.bind(this);
@@ -94,6 +97,16 @@ class QuickCapture extends HTMLElement {
         this._previousFocus = null;
     }
 
+    /**
+     * Gives back a line that could not be saved. While the bar is in use, or a
+     * dialog is open, it waits for the next time the bar opens.
+     * @param {string} text
+     */
+    giveBack(text) {
+        this._unsaved.push(text);
+        if (!document.querySelector('modal-dialog[open]')) this.open();
+    }
+
     toggle() {
         this._open ? this.close() : this.open();
     }
@@ -120,7 +133,7 @@ class QuickCapture extends HTMLElement {
         if (!this._input) return;
 
         if (this._open) {
-            this._input.value = '';
+            this._input.value = this._unsaved.shift() || '';
             this.setHint('');
             // Focus has to wait for the class change to take effect, or the
             // element is still display:none and refuses focus.

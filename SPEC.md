@@ -71,6 +71,7 @@ A local web-based kanban task tracker used as a browser homepage. Features: drag
 │   ├── mcp-protocol.js
 │   ├── mcp-tools.js
 │   ├── attachments.js
+│   ├── dates.js
 │   ├── ai-schemas.js
 │   ├── ai-prompts.js
 │   ├── ai-providers.js
@@ -89,6 +90,7 @@ A local web-based kanban task tracker used as a browser homepage. Features: drag
 │   ├── profiles.json
 │   ├── mcp-config.json            # what AI apps may do; absent = daily
 │   ├── safety-copies/             # backups made before risky MCP calls, mode 0600
+│   ├── server.pid                 # process id of the last server started here, to warn about a second one
 │   ├── ai-config.json             # gitignored — provider/model/API key (never served statically)
 │   └── {alias}/
 │       ├── tasks.json
@@ -188,7 +190,11 @@ When `RATE_LIMIT_DISABLED=1` is set, the server also exposes `POST /api/_test/re
 ### Request guard (every route)
 There is no login locally, so the server checks who is asking, before anything else:
 - **Host.** It answers only to `localhost`, this machine's own name (with or without `.local`), any IP address, and the names in `ALLOWED_HOSTS`. Anything else gets 403. This stops a web page whose domain is re-pointed at 127.0.0.1 from reading the board. Skipped on Cloudflare, where only the configured hostnames arrive.
-- **Origin.** A request that changes something and comes from another site's page gets 403 (`Sec-Fetch-Site`, or `Origin` against `Host` when the browser leaves it out). Tools that are not browsers send neither and are let through.
+- **Origin.** A request that changes something and comes from another site's page gets 403 (`Sec-Fetch-Site`, or `Origin` against `Host` when the browser leaves it out). Tools that are not browsers send neither and are let through. Reads under `/api/` from another site's page get 403 too, unless they open as a page of their own (`Sec-Fetch-Dest: document`), so links keep working.
+- **Body.** Read only once the middleware has let the request through, so a refused request costs no memory.
+- **Content-Security-Policy** on every answer the server gives (`CONTENT_SECURITY_POLICY` in `server.js`): scripts only from the app itself plus the inline ones in `index.html` and `install.html`, by hash; no connections to, or framing by, other sites. After changing an inline script, `tests/unit/csp.test.js` names the new hash.
+
+**Rate limits** (per IP and minute, in memory): 1200 requests, 240 writes and 20 AI calls, each with a counter of its own. `mcp.js` sends `X-Vanilla-Board-Client: mcp` and has its own set of counters, so an AI app cannot use up the browser's.
 
 A malformed URL answers 400.
 
@@ -197,6 +203,9 @@ A malformed URL answers 400.
 GET    /api/install              - { installed, storage: 'json'|'sqlite'|'durable'|null, storageKinds: [{ id, available }] }.
                                    `available` is false for sqlite on a Node without `node:sqlite`.
                                    On Cloudflare `storageKinds` is just `durable`, and the installer hides the choice.
+                                   Also `dataFolderMissing`: true when a data folder was named (`DATA_DIR` or
+                                   `.data-folder`) but does not exist; the installer and the server log then warn that
+                                   its drive may not be connected.
 POST   /api/install              - First run only (body: { profileName, storage }). Write rate limit.
                                    201 { alias } | 400 { error, fields: { profileName?, storage? } } | 409 when installed.
 ```
@@ -223,7 +232,7 @@ GET    /api/backup/safety-copies - [{ name, createdAt, size }], newest first. Ne
 POST   /api/backup/safety-copies/:name/restore - Makes a new copy, then replaces everything, as an import does.
                                    Write rate limit. Same answers as POST /api/backup | 404 no such copy
 ```
-Kept: the newest 20, plus the first of each UTC day for 30 days. Attachment files are not in a copy.
+Kept: the newest 20, plus the first of each UTC day for 30 days; the copy just made always stays. Attachment files are not in a copy. A restore keeps the AI providers and keys as they are now, unlike an import.
 
 ### AI apps (global)
 ```
@@ -240,18 +249,20 @@ POST   /api/profiles             - Create profile (body: { name, color, letters 
 PUT    /api/profiles/:id         - Update profile (body: { name?, color?, letters?, isDefault? })
 DELETE /api/profiles/:id         - Delete profile (removes data directory)
 ```
+The name "Profiles" is refused with 400, since `/api/profiles` is taken. A rename is refused with 400 when the data folder still holds attached files under the new alias, and undone when a later step fails.
 
 ### Profile-Scoped (`:profile` = alias)
 ```
 GET    /api/:profile/tasks               - Get all active tasks
 POST   /api/:profile/tasks               - Create task (body: { title, description, priority, category })
-PUT    /api/:profile/tasks/:id           - Update task
+PUT    /api/:profile/tasks/:id           - Update task (body: changed fields, plus base: { field: value
+                                           the edit started from }). See Saves from an old copy.
 DELETE /api/:profile/tasks/:id           - Delete task permanently
 POST   /api/:profile/tasks/:id/move      - Move/reorder (body: { newStatus, newPosition })
 POST   /api/:profile/capture             - Quick capture (body: { text }). Creates a task instantly,
                                            NO AI call. Returns the task with needsFiling: true.
 POST   /api/:profile/tasks/:id/classify  - Best-effort AI classification of a captured task.
-                                           Always 200: { classified, reason?, task }.
+                                           Always 200: { classified, reason?, task }. (body: { timeZone? }, see § Dates)
 POST   /api/:profile/tasks/:id/attachments                 - Upload one file. RAW binary body (not
                                            multipart): type in Content-Type, percent-encoded filename
                                            in X-Attachment-Name. Returns the attachment record.
@@ -260,8 +271,8 @@ GET    /api/:profile/tasks/:id/attachments/:attachmentId   - Stream the file. `?
                                            a save dialog for an otherwise-inline type.
 DELETE /api/:profile/tasks/:id/attachments/:attachmentId   - Remove the record and the file
 POST   /api/:profile/tasks/archive       - Archive all done tasks
-POST   /api/:profile/reports/generate    - Generate a report for the period since the last one
-POST   /api/:profile/reports/:id/summarise - Write the AI summary. Always 200; { summarised, reason?, report }
+POST   /api/:profile/reports/generate    - Generate a report for the period since the last one (body: { timeZone? })
+POST   /api/:profile/reports/:id/summarise - Write the AI summary (body: { timeZone? }). Always 200; { summarised, reason?, report }
 GET    /api/:profile/archived            - Get archived tasks
 POST   /api/:profile/archived/:id/restore - Restore task to first column (adds log entry)
 GET    /api/:profile/export              - Full profile data export: one JSON bundle
@@ -273,9 +284,10 @@ GET    /api/:profile/reports/:id         - Get report by ID
 PUT    /api/:profile/reports/:id         - Update report title (body: { title })
 DELETE /api/:profile/reports/:id         - Delete report
 GET    /api/:profile/notes               - Get notes ({ content: string })
-POST   /api/:profile/notes               - Save notes (body: { content })
+POST   /api/:profile/notes               - Save notes (body: { content, base? }; 409 { content } from an old copy)
 GET    /api/:profile/categories          - Get all categories
-POST   /api/:profile/categories          - Create category (body: { name, icon })
+POST   /api/:profile/categories          - Create category (body: { name, icon }). The id is one above the highest in
+                                           use, archived tasks included, so a deleted category's id is not reused there
 PUT    /api/:profile/categories/:id      - Update category (body: { name?, icon? })
 DELETE /api/:profile/categories/:id      - Delete category (reassigns tasks to category 1)
 GET    /api/:profile/epics               - Get all epics
@@ -343,8 +355,9 @@ DELETE /api/ai/config/entries/:id                  - Delete a config entry
 PUT    /api/ai/config/active                       - Set the active config (body: { configId })
 GET    /api/ai/availability                        - Is the AI usable right now? { available, reason?, message?, provider?, model?, name? }.
                                                      Always 200, never throws — the basis of graceful degradation. Key never returned.
-POST   /api/:profile/ai/chat                       - Send chat messages; returns { narrative, tasks[], proposals[], memories[], usage };
-                                                     rate-limited 10 req/min (body: { messages: [{role,content}] }).
+POST   /api/:profile/ai/chat                       - Send chat messages; returns { narrative, tasks[], proposals[], memories[], truncated, usage };
+                                                     rate-limited 20 AI calls/min (body: { messages: [{role,content}], timeZone? }).
+                                                     `truncated`: the reply was cut off, so part of it is missing.
                                                      The system prompt carries a compact snapshot of the live board.
 POST   /api/:profile/ai/chat/stream                - Same inputs and stored outputs, streamed as server-sent events:
                                                      `text` deltas, then one `done` with the full payload, or `error`.
@@ -394,8 +407,9 @@ GET    /:alias/:page  - Serve index.html for sub-pages (dashboard, backlog, arch
   epicId: string|null, // Epic ID or null
   status: string,      // Column ID (e.g. "todo", "done", or user-created IDs)
   position: number,    // 0-based index within column
-  log: array,          // [{ date: "YYYY-MM-DD", action: string }]
+  log: array,          // [{ date: string, action: string }] — ISO 8601; a bare "YYYY-MM-DD" up to 2.70. See § Dates
   createdDate: string, // ISO 8601
+  completedDate: string,    // ISO 8601 — only while the task is in a `hasArchive` column or archived from one
   deadline: string|null,    // ISO 8601 datetime — optional, default null
   snoozeUntil: string|null, // ISO 8601 datetime — optional, default null
   attachments: array,       // [{ id, name, mime, ext, size, uploadedAt }] — optional, absent until
@@ -550,6 +564,16 @@ These are behaviors not evident from reading the code. Know these before making 
 - **Column choice:** on the board, the task modal offers the board columns as pills. Changing it on an existing task saves the task and then calls `moveTask()`; on a new task it decides where the task is created. Hidden on the backlog page and for staged tasks. Clicking anywhere on a card opens it.
 - **Send to Backlog:** the edit modal has a "Backlog" button (slate grey, `modifier="backlog"`) between Clone and Update. Only shown for board tasks (not tasks already in the backlog column). Clicking it closes the modal, moves the task to the backlog column at position 0 via `moveTask()`, and shows a success toast. The server generates a log entry: `"Moved from 'X' to 'Backlog'"`.
 
+### Dates
+**Store moments, not days. Whoever shows a moment turns it into a day, in the reader's own time zone. A bare `YYYY-MM-DD` is a calendar day and is never shifted.**
+- **Pages** read a stored date with `toDate()` and print a day with `localDay()` (`utils.js`). Never `new Date('YYYY-MM-DD')` and never `split('T')[0]`: both give the UTC day.
+- **Log entries** hold the full ISO moment. Up to 2.70 they held a bare UTC day; those stay as they are, there is no migration.
+- **`completedDate`** is set when a task enters a `hasArchive` column and removed when it leaves for an open one. Archiving keeps it (an older task gets its last log date), restoring removes it together with `archivedDate`.
+- **The server does not know the reader's zone.** The browser sends `timeZone` (a name such as `Europe/Berlin`) with `classify`, `ai/chat`, `ai/chat/stream`, `reports/generate` and `summarise`. It decides "today" in the prompt, the week in a report's title, and a deadline the model gave without an offset (a bare day means 23:59). A missing or unknown name means the server's own zone. See `lib/dates.js`.
+
+### A page that stays open
+The board is a homepage and may stay open for days. Every `SNOOZE_CHECK_INTERVAL_MS`, and when the tab is shown again, `followClock()` (`app.js`) updates the header date, the daily checklist's reset and the deadline chips. All three change in place and nothing is redrawn, so a drag, an open dialog or typing is not disturbed.
+
 ### Modal keyboard & dismissal behaviour
 - **Backdrop click does not close.** Removed in v2.44.0 — a mis-click while editing a task discarded the whole edit. ESC and the ✕ button remain.
 - **ESC closes the topmost modal only** (static open-stack in `<modal-dialog>`), so a confirmation layered over the task modal does not take both down.
@@ -570,7 +594,7 @@ These are behaviors not evident from reading the code. Know these before making 
 - **Listeners are per-call.** `openConfirmDialog` attaches its three listeners on open and detaches them *before* calling `close()`, so the `modal-closed` handler cannot re-enter and resolve `false` over an accepted answer. A `settled` guard makes the promise single-resolve. Nothing is left attached between calls.
 - **`variant` encodes reversibility, not severity:** `'delete'` (red) for irreversible actions (delete task), `'primary'` (blue) for reversible ones (archive, generate report). The message text should say which it is.
 - **The element lookup is lazy and cached** inside `modals.js`, so page modules can call it without threading `elements` through.
-- **Confirmed actions:** deleting a task (message names the task), archiving a column (message names the column and the task count; skipped entirely with an info toast when the column is empty, so the dialog never asks about zero tasks), generating a report. The four config-page confirmations (epic / category / profile / column delete) still use their own dedicated modals — they predate this helper.
+- **Confirmed actions:** deleting a task (message names the task), archiving a column (message names the column and the task count; skipped entirely with an info toast when the column is empty, so the dialog never asks about zero tasks), generating a report, deleting a report (message names it). The four config-page confirmations (epic / category / profile / column delete) still use their own dedicated modals — they predate this helper.
 - **Stacking works:** the task-delete confirmation opens over the still-open task modal; `<modal-dialog>`'s open-stack means ESC dismisses only the confirmation.
 
 ### Board rendering (reconciliation)
@@ -655,6 +679,16 @@ Files attached to tasks. Metadata lives on the task object (`attachments[]`), by
 - Deleting the default profile transfers `isDefault` to the first remaining profile.
 - Profile `alias` is used as both the **data folder name** (`data/{alias}/`) and the **URL segment** (`/{alias}`).
 - localStorage keys are profile-scoped: `{alias}:checklistConfig`, `{alias}:recurrentTasksChecked`, `{alias}:showDailyChecklist`, `{alias}:showNotes`, `{alias}:snoozeVisibility`, `{alias}:deadlineThresholds`, `{alias}:theme`.
+- Renaming the open profile changes its address, so the config page saves the notes first (and keeps the old name if that fails), renames, moves the localStorage keys (`moveProfileSettings`) and goes to the new address. Other tabs get a message with a button, never a reload: they may hold unsaved text.
+
+### Saves from an old copy
+Two tabs, a phone and an AI app can hold the same task or the same notes. A save must never put old text over newer text without a word.
+- **Request:** only the changed fields, plus `base` with the value each had when the edit began. The server compares inside the document lock. A field whose stored value is neither `base` nor the new value is a conflict: `409 { error, conflicts, task }` for a task, `409 { error, content }` for notes, and nothing is written. Different fields never conflict, a repeated save succeeds, and a request without `base` writes as before.
+- **Task form:** the card changes at once; the dialog closes when the server has answered. When a save fails the form stays open with everything typed and the queued files, and a note above it says why. After a conflict the note shows the other version, and saving again uses yours.
+- **Notes:** one save at a time, 500ms after the last key; also when the page is hidden, and before a profile rename or change. After a conflict, text that was only added at the end is joined; otherwise the person chooses between *Keep both* and *Use the other text*. Nothing is saved until then.
+- **Quick capture:** a line that could not be saved comes back into the box.
+- **Coming back:** when a tab is shown again, or the browser brings a page back with Back (`onReturn` in `utils.js`), the board, the backlog and the notes fetch again without a reload. The board waits while a dialog, a move or the preview is open.
+- **First load fails:** the page says so and offers *Reload*, instead of an empty board.
 
 ### Columns & Board Configuration
 - Columns are **per-profile**, stored inside each profile object in `profiles.json` (not a separate file).
@@ -728,18 +762,19 @@ Tokens live in `:root` in `public/styles.css`, each with a comment saying its on
 - **Config submenu removed** — all config sections are now inline on the `/:alias/config` page. The gear icon at the bottom of the sidebar is a direct nav link. Profiles modal is opened from the config page via a "Manage Profiles" button. `closeMenu` is kept as a no-op so existing modal callers require no signature change.
 
 ### AI apps (MCP)
-An AI app starts `node mcp.js` and speaks MCP over stdin and stdout: one JSON message per line, protocol 2026-07-28 and the older `initialize` versions back to 2024-11-05. `mcp.js` keeps no data and opens no port; it calls the running board over HTTP (`VANILLA_BOARD_URL`, default `http://localhost:3001`), so validation, locks and rate limits apply.
+An AI app starts `node mcp.js` and speaks MCP over stdin and stdout: one JSON message per line, protocol 2026-07-28 and the older `initialize` versions back to 2024-11-05. `mcp.js` keeps no data and opens no port; it calls the running board over HTTP (`VANILLA_BOARD_URL`, default `http://localhost:3001`), so validation, locks and rate limits apply (with counters of its own, see Request guard). A call cancelled while it waits its turn is not carried out; one already running finishes, but is not answered.
 - **Levels** (`mcp-config` document, default `daily`): `off`; `read`; `daily` adds tasks, notes and reports; `full` adds columns, categories, epics, profiles, deleting, archiving and restoring. Read from the board on every list and call; if it cannot be read, nothing is allowed. No tool changes it, and a backup import or restore leaves it alone.
 - **A limit, not a lock.** It governs what `mcp.js` does. An AI app that can also run commands on this computer could call the API or read the data folder directly.
-- **Risky calls** (delete, archive a column, replace the notes, restore a copy) make a safety copy first and are refused when that fails.
+- **Risky calls** (delete, archive a column, replace the notes, restore a copy) make a safety copy first and are refused when that fails. Adding to the notes needs none: it sends `base`, and reads and tries again once if someone typed in between.
 - **Never offered:** AI providers and keys, whole backups, the access level.
-- Items are named by id or exact name; an ambiguous name is an error. Dates are `YYYY-MM-DD`; a deadline is stored as 23:59 local, a snooze as 08:00. Overdue follows the dashboard, so the backlog never counts.
+- `get_report` leaves out the copy of the board a report holds, and shortens its activity lists to id, title and epic; `full: true` gives everything.
+- Items are named by id or exact name; an ambiguous name is an error, and so is one item's name that is another's id. Dates are `YYYY-MM-DD`; a deadline is stored as 23:59 local, a snooze as 08:00. Overdue follows the dashboard, so the backlog and finished tasks (in a `hasArchive` column) never count.
 
 ### Configuration Page
 - Route: `/:alias/config` — left tab nav (sticky, 180px) + right content panel. One section visible at a time.
 - `config-page.js` → `initConfigPage(pageViewEl, { elements })`: parallel fetches columns/epics/categories, renders all sections.
 - **Sections (tab order):** Columns, Epics, Categories, General, Daily Checklist, AI Assistant, Profiles (below a divider).
-- **CRUD sections** (columns, epics, categories, profiles): auto-save on blur/change (same behavior as the old modals). Delete uses confirmation modals from `index.html`.
+- **CRUD sections** (columns, epics, categories, profiles): auto-save on blur/change (same behavior as the old modals). A rename updates its row in place, and an unchanged name sends nothing: redrawing the list on blur would swallow the click or Tab that left the field. Delete uses confirmation modals from `index.html`.
 - **Columns section** carries two per-column checkboxes: *Archive button* (`hasArchive`) and *Confetti* (`celebrate`, the confetti burst). The row is `flex-wrap: wrap` and the name input has a `min-width` so two toggles can't crush it on a narrow window.
 - **General Settings and Checklist:** manual Save button. Changes take effect on the board when user navigates back (board re-initializes and calls `loadGeneralConfig()`).
 - **Appearance (General section):** theme radios at the top of the General panel, generated from the `THEMES` registry plus an Auto option (Auto / Light / Paper / Dark / Slate / Dim / High Contrast) — per profile, applies instantly on change (no Save button), persisted to `{alias}:theme`. Each radio shows a **preview swatch** between the radio and label: a `.themeSwatch` carrying `data-theme="<id>"` so plain `var(--color-*)` inside it resolve to *that* theme's tokens (the `[data-theme]` blocks are attribute selectors, hence the `:root, [data-theme="light"]` alias so Light previews too). The swatch is three equal bands — `--color-bg-primary` / `-secondary` / `-tertiary`; Auto instead shows a light/dark split (two halves carrying `data-theme="light"`/`"dark"`). See Non-obvious Behaviors § Theming.
@@ -756,7 +791,7 @@ An AI app starts `node mcp.js` and speaks MCP over stdin and stdout: one JSON me
 - `<list-header>` with 3 columns: Title, Generated, Actions (delete button).
 - `<report-row>` component: `setReport(report)`, dispatches `view-report` + `delete-report`.
 - **View report**: clicking a row opens the existing `reportsModal` (`<modal-dialog class="js-reportsModal">`) with `renderReportView()` from `modals.js` — supports both new format (`content.columns`) and legacy format.
-- **Delete report**: calls `deleteReportApi()`, removes from local array, re-renders rows, toast success.
+- **Delete report**: asks first, calls `deleteReportApi()`, removes from local array, re-renders rows, toast success.
 - **Generate report**: a `btn --primary --sm` in the page header (right-aligned, matching the backlog page's *Extract tasks*) calls `generateReportApi()`, reloads list on success.
 - **"Generate Report" removed from sidebar Config submenu** — report generation now lives exclusively on the reports page via the FAB button. The `generateReportConfirmModal` has been removed from `index.html`.
 
@@ -766,13 +801,13 @@ An AI app starts `node mcp.js` and speaks MCP over stdin and stdout: one JSON me
 
 ```
 event: text   data: {"delta":"Three "}
-event: done   data: {narrative, tasks, proposals, memories, usage}
+event: done   data: {narrative, tasks, proposals, memories, truncated, usage}
 event: error  data: {"error":"..."}
 ```
 
 **A separate endpoint, not a flag.** The buffered `/ai/chat` stays intact as a fallback: not every OpenAI-compatible server streams correctly, and a client whose stream fails before producing any text simply retries there. Once text *has* arrived the stream was working, so a later failure is a real error and is reported rather than re-asked.
 
-**Tool calls are not streamed.** Both providers emit a tool's JSON arguments as fragments that are only valid once complete, so `ToolCallAccumulator` collects them by index and parses at the end; a fragment that never completes is dropped rather than throwing. All validation and persistence happen before `done` is sent, which is why the streamed and buffered routes store identical results — they share `prepareAiChat()` and `persistAiToolOutput()`.
+**Tool calls are not streamed.** Both providers emit a tool's JSON arguments as fragments that are only valid once complete, so `ToolCallAccumulator` collects them by index and parses at the end; a fragment that never completes is dropped rather than throwing, and the reply is marked `truncated` (as it is when the provider stopped at its output limit), which the assistant shows under the text. All validation and persistence happen before `done` is sent, which is why the streamed and buffered routes store identical results — they share `prepareAiChat()` and `persistAiToolOutput()`.
 
 **`parseSseChunk()` is the piece to be careful with.** A network chunk can end mid-line or mid-event, so the incomplete tail is carried into the next chunk. Getting it wrong silently truncates the model's output, so it is a pure function with its own tests — including one that feeds a payload one character at a time and one that asserts every chunk size parses identically. Source of truth is `public/js/utils.js`; `server.js` carries a duplicate with the standard note.
 
@@ -843,7 +878,7 @@ Pending proposals rendered **on the board, where they would land**, instead of a
 
 | Card state | Treatment |
 |---|---|
-| `update` | Dashed border, caption of the change (`size → 8, mark priority`) |
+| `update` | Dashed border, caption of the change (`size → 8, mark priority`); a new description is shown in full, because it replaces the old one |
 | `move` | Origin card dims (`outgoing`); a dashed accent-bordered ghost appears at the top of the destination (`incoming`, captioned `from To Do`) |
 | `delete` | Dashed red border, title struck through |
 | untouched | Dimmed to 0.4 — the board stays readable, it just isn't the subject |
@@ -866,8 +901,9 @@ The assistant's second verb. `propose_tasks` creates new work; `propose_changes`
 **Nothing proposed reaches the board.** Proposals land in `data/{alias}/ai-proposals.json` and only the apply route moves anything. This is the feature's core promise and there is a test named after it.
 
 ```js
-{ id, kind: 'update'|'move'|'delete', taskId, payload, reason, createdAt }
+{ id, kind: 'update'|'move'|'delete', taskId, payload, base, reason, createdAt }
 ```
+`base` (`update` only) holds the value each changed field had when the model was asked. If the person has edited one of them since, applying is refused like any stale proposal. Older proposals without `base` apply as before.
 
 **There is deliberately no `create` kind.** New tasks already have a reviewable flow — AI staging — where they can be edited, cloned and promoted before touching the board. A second creation path would be a worse experience, not a richer one.
 
@@ -890,11 +926,11 @@ Reports now carry a `period` and an `activity` breakdown:
 - **advanced / created / attention** cover moved-but-unfinished, new, and overdue-or-untouched.
 - `epicName` and `points` ride along, so a summary can group by silo even if the epic is later renamed.
 
-**Archiving now stamps `archivedDate`.** Completion used to be inferred from the last log entry, which records the last *move* — usually but not always the moment work finished.
+**When a task was completed** (`taskCompletedAt`): `completedDate`; without it, `archivedDate` for an archived task; without that, the last log entry. `archivedDate` alone is not enough: a task finished in one period and archived in the next would be in both reports.
 
-**The date-only trap.** Log entries are `YYYY-MM-DD` app-wide, so a log-derived completion parses to **midnight**. Compared against an exact period start of, say, 15:20 today, everything finished earlier that day is ruled out — silently dropping a day of work from a report shown to a manager. Day-precision stamps are therefore compared against the **start of the period's day** (`taskCompletedAt` returns `{ at, precision }`). Erring toward one duplicated item at a boundary beats losing a day's work.
+**The date-only trap (old data).** Up to 2.70 log entries were bare days, and a bare day parses to **midnight**. Compared against an exact period start of, say, 15:20 today, everything finished earlier that day is ruled out — silently dropping a day of work from a report shown to a manager. Bare days are therefore compared against the **start of the period's day**; moments are compared exactly. Erring toward one duplicated item at a boundary beats losing a day's work.
 
-**And that floor must be UTC.** Log dates are written as `new Date().toISOString().split('T')[0]` — UTC dates — and `Date.parse` reads them back as UTC midnight. Flooring in *local* time mixes the two: east of Greenwich local midnight is later than the UTC midnight it is compared against, so the day's work is ruled out anyway. It bites hardest in the small hours, when the local and UTC dates differ. `startOfDayUtc()`, with a regression test.
+**And that floor must be UTC.** Those days were written as `new Date().toISOString().split('T')[0]` — UTC dates — and `Date.parse` reads them back as UTC midnight. Flooring in *local* time mixes the two: east of Greenwich local midnight is later than the UTC midnight it is compared against, so the day's work is ruled out anyway. It bites hardest in the small hours, when the local and UTC dates differ. `startOfDayUtc()`, with a regression test.
 
 ### AI report summary (v2.56.0)
 
@@ -1006,7 +1042,8 @@ Stored in `data/{alias}/ai-conversation.json`. The client owns the transcript an
 - **Staged task edits do not sync back to the conversation.** Editing a staged task updates `ai-staged-tasks.json` only; the AI has no awareness of user edits.
 - **Clone from staged** opens the standard task modal pre-filled, saves directly to the first non-backlog board column — it does NOT create another staged task.
 - **`--archive-col-actions`** is overridden to `300px` on `.aiPage` to accommodate the 5-button action bar (Edit, Clone, → Backlog, → Board, Delete).
-- **Rate limit:** `POST /api/:profile/ai/chat` is limited to 10 requests per minute (separate `aiLimiter` from the standard write limiter).
+- **Rate limit:** AI calls are limited to 20 per minute (`aiLimiter`, with its own counter; board writes do not use it up).
+- **Provider timeout:** 120 s for a whole buffered reply; for a stream, 120 s without a new chunk.
 
 ### Keyboard Shortcuts
 - `shortcuts.js` → `initShortcuts({ alias, board })` — one document-level `keydown` listener; calling again replaces the previous handler. Wired by `app.js`: board page passes `board` actions (quickAdd + moveCard via `moveTask`), other pages pass only `alias`.
@@ -1025,7 +1062,7 @@ Stored in `data/{alias}/ai-conversation.json`. The client owns the transcript an
 - Purely client-side CSS toggle — no server calls, no persistence.
 
 ### Checklist
-- Resets daily at 6:00 AM by comparing `localStorage.lastRecurrentReset` to today's 6 AM timestamp.
+- Resets daily at 6:00 AM by comparing `localStorage.lastRecurrentReset` to today's 6 AM timestamp: on load, on every tick, and every few minutes on an open page.
 
 ### Server duplication
 - `server.js` has its own copies of `getWeekNumber` and `toCamelCase` because it cannot import ES modules from `/public`. Each copy must carry a JSDoc comment:
@@ -1120,7 +1157,7 @@ One AI-proposed change awaiting review (`public/components/proposal-row/`).
 
 Global one-line capture bar (`public/components/quick-capture/`). Present in `index.html` on every page; opened with `c`.
 
-- **API:** `open()`, `close()`, `toggle()`, `isOpen`, `setHint(text)`
+- **API:** `open()`, `close()`, `toggle()`, `isOpen`, `setHint(text)`, `giveBack(text)` (puts back a line that was not saved)
 - **Events:** `capture-submit` (bubbles, composed) — `{ detail: { text } }`
 - Owns no network calls: `app.js` decides what a capture means.
 - Deliberately not a `<modal-dialog>` — a dialog asks to be read and dismissed; this takes a line and disappears. Closes on Enter (before the network call resolves), Escape, or backdrop click.
@@ -1137,7 +1174,7 @@ Global one-line capture bar (`public/components/quick-capture/`). Present in `in
 - Handles close button and ESC key internally. **Backdrop click does NOT close** (v2.44.0) — it was too easy to lose a half-written task by mis-clicking; ESC and ✕ are the ways out.
 - **Enter confirms:** activates the element marked `.js-modalDefault` in the modal's light DOM. See Non-obvious Behaviors § Modal keyboard behaviour.
 - **Never** open/close by toggling classes directly
-- **Accessibility (v2.39.0):** host carries `role="dialog"` + `aria-modal="true"`; `aria-label` is computed from the slotted title's text on every open (titles change — "Add Task"/"Edit Task"). Focus moves into the dialog on open, Tab is trapped inside (wraps both ends; `custom-button`/`custom-picker` participate via `delegatesFocus`), and focus is restored to the pre-open element on close.
+- **Accessibility (v2.39.0):** host carries `role="dialog"` + `aria-modal="true"`; `aria-label` is computed from the slotted title's text on every open (titles change — "Add Task"/"Edit Task"). Focus moves into the dialog on open, Tab is trapped inside (wraps both ends; `custom-button`/`custom-picker` participate via `delegatesFocus`), and focus is restored to the pre-open element on close, also when that element sits inside a shadow root (a card in its column).
 - **Stacked modals:** a static open-stack means ESC and the focus trap only act on the **topmost** modal — a confirmation layered over the task modal no longer closes both on one keypress.
 
 ### `<list-header>`
@@ -1187,7 +1224,7 @@ Global one-line capture bar (`public/components/quick-capture/`). Present in `in
 ```
 - Shadow DOM, loads `report-row.html` + `report-row.css` via fetch (cached in `static templateCache`)
 - **JS API:** `setReport(report)` — sets report data and renders (title, generatedDate)
-- Clicking the row dispatches `view-report`; clicking the Delete button dispatches `delete-report`
+- Clicking the row dispatches `view-report`; clicking the Delete button dispatches `delete-report`. The title is a `<button>`, so the keyboard can open the report too
 - **Dispatches** (all bubble+composed, `detail: { reportId }`): `view-report`, `delete-report`
 - Column widths: `--archive-col-title` (flex 4), `--report-col-date` (flex 1.5), `--archive-col-actions` (80px on `.reportsPage`)
 
@@ -1221,7 +1258,7 @@ All CRUD editors (categories, epics, profiles, columns, checklist, AI config, ge
 |----------------------------------|----------------------------------|---------|--------------------------------------------|
 | `.js-taskModal`                  | Add / Edit / Clone task          | large   | [+ Add Task] / [Edit] on card; Clone button in edit mode reopens as add; also reused by backlog + AI pages. The modal **header is the inline-editable task title** (`.taskForm__title`, a `contenteditable` heading — replaces the old "Add Task"/"Edit Task" label *and* the body Title field; new tasks default to `DEFAULT_TASK_TITLE` "New task", pre-selected; reads via `textContent`). Two-column body (`.taskForm__grid`): left = description (textarea fills height), right = priority/category/epic/schedule/log; stacks below 720px |
 | `.js-reportsModal`               | View a report                    | large   | Clicking a row on the Reports page                     |
-| `.js-confirmModal`               | **Shared confirmation dialog** — generic; every confirmable action reuses it via `openConfirmDialog()` (see Non-obvious Behaviors § Confirmations). Currently: delete task, archive column, generate report. | small   | `openConfirmDialog()` in `modals.js`                   |
+| `.js-confirmModal`               | **Shared confirmation dialog** — generic; every confirmable action reuses it via `openConfirmDialog()` (see Non-obvious Behaviors § Confirmations). Currently: delete task, archive column, generate report, delete report. | small   | `openConfirmDialog()` in `modals.js`                   |
 | `.js-epicConfirmModal`           | Epic delete confirmation         | small   | Delete in config page → Epics                          |
 | `.js-categoryConfirmModal`       | Category delete confirmation     | small   | Delete in config page → Categories                     |
 | `.js-profileConfirmModal`        | Profile delete confirmation      | small   | Delete in config page → Profiles                       |
@@ -1246,6 +1283,7 @@ dependency runs one way and nothing in `lib/` requires `server.js` back.
 | `lib/mcp-protocol.js` | JSON-RPC and the MCP methods, no I/O. Used by `mcp.js`, not by the server. |
 | `lib/mcp-tools.js` | What an AI app may do, at which level. Works through the HTTP API it is handed. Used by `mcp.js`. |
 | `lib/attachments.js` | The bytes, and every path built to reach them. Nothing a user typed reaches the filesystem. Disabled (no disk) on Cloudflare. |
+| `lib/dates.js` | The few places where the server has to know a day or a wall time: the reader's zone, "today", a deadline without an offset. Pure. |
 | `lib/ai-schemas.js` | The five tool schemas — the shapes the model is asked to emit. |
 | `lib/ai-prompts.js` | Everything the model is told. Pure: same board in, same string out. |
 | `lib/ai-providers.js` | The only code that knows an HTTP wire format (Anthropic + OpenAI-compatible, buffered + streaming). |
@@ -1313,7 +1351,8 @@ the README.
 **Architecture.** `browser → Cloudflare Access → worker.js → one Durable Object → app.fetch()`.
 
 - **`worker.js`** checks the Access token on every request, then serves any
-  path with a file extension (except `/install.html`) from the Static Assets
+  path with a file extension (except `.html`, which needs the server's
+  Content-Security-Policy header) from the Static Assets
   binding (`public/`, `run_worker_first: true`, `html_handling: "none"` so
   `/install.html` is not rewritten to `/install`). An asset miss, and every
   other request, goes to the Durable Object named `app` — the only one.
@@ -1475,6 +1514,8 @@ async function performAction(id) {
 }
 ```
 
+Saving the task form rolls back only its own task and keeps the form open (see Saves from an old copy): the snapshot of all tasks would undo work done while the save was running.
+
 `state.js` helpers: `createTasksSnapshot()`, `restoreTasksFromSnapshot(snapshot)`, `replaceTask(oldId, newTask)`, `generateTempId()`.
 
 ---
@@ -1587,7 +1628,7 @@ New code must go into the correct existing module. Only create a new module if a
 | `tasks.json`          | Any task create/update/delete/move/archive            | Array of tasks   |
 | `archived-tasks.json` | Archive operation                                     | Array of tasks   |
 | `reports.json`        | Report generation                                     | Array of reports |
-| `notes.json`          | Auto-save (debounced 500ms)                           | `{ content }`    |
+| `notes.json`          | Auto-save (debounced 500ms, refused from an old copy) | `{ content }`    |
 | `epics.json`          | Epic create/update/delete                             | Array of epics   |
 | `categories.json`     | Category create/update/delete; auto-created on first access | Array of categories |
 
@@ -1608,6 +1649,7 @@ Three drivers keep the same documents and answer the same calls (`exists`, `read
 - **`DATA_DIR`** env var moves the whole data directory (documents, `install.json`, attachments). Handy for a throwaway install: `DATA_DIR=/tmp/try node server.js`.
 - **`node server.js --migrate-storage <json|sqlite>`** copies every document into the other driver, reads each back to check it, writes `install.json`, prints the count and exits without serving. It refuses if the target already holds documents (never overwrites) and leaves the source in place as a backup — delete the old JSON files or `tracker.db` yourself once you are happy. Stop the running server first.
 - **Backup** (`lib/backup.js`, `GET`/`POST /api/backup`). A bundle's `documents` are keyed exactly as storage keys them, so it means the same under every driver. An export holds `profiles`, `ai-config` (key included) and, for each alias in `profiles`, the documents named in `PROFILE_DOCUMENTS` (server.js — the same list `req.profileDocs` is built from); anything else `keys()` returns — pre-profile root documents, unknown names, directories no profile lists — is left out, and an import leaves it alone. An import first checks the whole bundle (`validateBundle`, pure): `format` (`vanilla-board-backup`, or `mydesktop-backup` from before the rename) and `version`, `documents` an object, `profiles` a non-empty array of at most `MAX_PROFILES` profiles passing `validateProfileInput` plus a string `id` and an alias that is a valid storage key, ids and aliases unique (aliases without case; a profile that differs only in case from a current one is refused too), every key passing the storage key rules (`parseKey`, exported by the storage layer) and being `profiles`, `ai-config` or `{alias}/{known name}` for an alias in the bundle's own profiles, every document an object or array. Then `importBundle` reads every document it will replace (the current profiles' and the incoming ones', plus the two globals), writes the bundle's documents with `profiles` last and `ai-config` private, removes what the bundle lacks (departed profiles' documents, and documents of kept profiles or `ai-config` absent from the bundle), and tidies each departed profile with `removeProfile`. A write that throws rolls back: new keys removed, the snapshot written back, every step tried; if any rollback step fails too the 500 says so. A process killed mid-import is not covered: no driver spans documents in one transaction. Attachments are not in a bundle: tasks keep their `attachments[]`, whose files exist only where they were uploaded (a missing file answers 404, Cloudflare 501; the client falls back to a file icon); departed profiles' attachment files are left on disk.
-- **Attachments are not documents.** They stay files under `data/{alias}/attachments/` with either kind; `lib/attachments.js` moves and removes them alongside a profile rename or delete.
+- **Attachments are not documents.** They stay files under `data/{alias}/attachments/` with either kind; `lib/attachments.js` moves and removes them alongside a profile rename or delete. An import or restore that gives a profile (same `id`) another alias moves its files along, unless that alias already has some.
+- **One server per data folder.** `server.pid` in the data folder names the last server started there. A second one starts anyway, with a warning in its log that saved changes can be lost: the locks are per process.
 - **On Cloudflare** there is no `install.json`: `readInstall()` is always null, `writeInstall`/`removeInstall` do nothing, and installed means the `profiles` document exists (`openInstalledStorage` opens `KINDS[0]` — `json` locally, `durable` there).
 - The API test suite reads and writes `data/` files directly, so it runs against a JSON install only; `tests/unit/storage.test.js` holds all three drivers to the same contract — `durable` through a stand-in for `ctx.storage` on `node:sqlite` that enforces the 8 MB row cap.

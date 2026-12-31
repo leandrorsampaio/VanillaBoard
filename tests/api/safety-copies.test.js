@@ -142,6 +142,36 @@ for (const storage of ['json', 'sqlite']) {
             assert.deepStrictEqual(await titles(base), ['Added later', 'Kept']);
         });
 
+        it('keeps the AI provider as it is now, also when it was deleted since', async () => {
+            const url = '/api/ai/config/entries';
+            const { configs: [old] } = (await send(base, 'GET', '/api/ai/config')).body;
+            await send(base, 'POST', url, { name: 'Newer', provider: 'custom', model: 'm', baseUrl: 'http://localhost:1/v1' });
+            assert.strictEqual((await send(base, 'DELETE', `${url}/${old.id}`)).status, 200);
+            const before = (await send(base, 'GET', '/api/ai/config')).body;
+
+            assert.strictEqual((await send(base, 'POST', `/api/backup/safety-copies/${first}/restore`)).status, 200);
+            assert.deepStrictEqual((await send(base, 'GET', '/api/ai/config')).body, before);
+            assert.deepStrictEqual(before.configs.map(c => c.name), ['Newer']);
+            // Leave the board as the tests below expect it.
+            const [{ name }] = await copiesOf(base);
+            await send(base, 'POST', `/api/backup/safety-copies/${name}/restore`);
+        });
+
+        it('finds attached files again when the profile was renamed since', async () => {
+            const [task] = (await send(base, 'GET', '/api/home/tasks')).body;
+            const upload = await fetch(`${base}/api/home/tasks/${task.id}/attachments`, {
+                method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: 'words'
+            });
+            const file = `tasks/${task.id}/attachments/${(await upload.json()).id}`;
+            const { name } = (await send(base, 'POST', '/api/backup/safety-copy')).body;
+            const [profile] = (await send(base, 'GET', '/api/profiles')).body;
+            await send(base, 'PUT', `/api/profiles/${profile.id}`, { name: 'Moved' });
+            assert.strictEqual(await (await fetch(`${base}/api/moved/${file}`)).text(), 'words');
+
+            assert.strictEqual((await send(base, 'POST', `/api/backup/safety-copies/${name}/restore`)).status, 200);
+            assert.strictEqual(await (await fetch(`${base}/api/home/${file}`)).text(), 'words');
+        });
+
         it('answers 404 for a missing or malformed name', async () => {
             const names = ['2000-01-01T00-00-00-000Z', 'nope', '..%2Fprofiles', `${first}.json`];
             for (const name of names) {
@@ -211,6 +241,21 @@ describe('Safety copies — which are kept', () => {
             const left = await copies.list();
             assert.strictEqual(left.length, 20);
             assert.strictEqual(left[0].name, made.name);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it('never removes the copy just made, even when the others carry a later time', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tracker-safety-'));
+        try {
+            const copies = require('../../lib/safety-copies')({ DATA_DIR: dir });
+            await copies.create({});   // the first of its day would be kept anyway
+            for (let i = 0; i < 21; i++) {
+                fs.writeFileSync(path.join(dir, 'safety-copies', `${name(Date.parse('2999-01-01T00:00:00Z') + i)}.json`), '{}');
+            }
+            const made = await copies.create({ mine: true });
+            assert.strictEqual(await copies.read(made.name), '{"mine":true}');
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }

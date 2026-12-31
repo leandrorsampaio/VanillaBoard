@@ -4,7 +4,7 @@
  */
 
 import { fetchTasksApi, fetchArchivedTasksApi, fetchEpicsApi, fetchColumnsApi } from './api.js';
-import { getWeekNumber, escapeHtml } from './utils.js';
+import { escapeHtml, toDate } from './utils.js';
 import { getCompletedDate } from './archive-page.js';
 
 const STALE_DAYS = 14;
@@ -72,13 +72,16 @@ export async function initDashboardPage(pageViewEl) {
     const boardColumns = columns.filter(c => !c.isBacklog).sort((a, b) => a.order - b.order);
     const boardColumnIds = new Set(boardColumns.map(c => c.id));
     const boardTasks = tasks.filter(t => boardColumnIds.has(t.status));
+    // Finished work waiting for the archive cannot be overdue or stale
+    const doneColumnIds = new Set(boardColumns.filter(c => c.hasArchive).map(c => c.id));
+    const openTasks = boardTasks.filter(t => !doneColumnIds.has(t.status));
     const epicMap = new Map(epics.map(e => [e.id, e]));
 
-    renderStats(pageViewEl, boardTasks, archivedTasks);
+    renderStats(pageViewEl, boardTasks, openTasks, archivedTasks);
     renderEpicProgress(pageViewEl, boardTasks, archivedTasks, epics, epicMap);
-    renderDeadlines(pageViewEl, boardTasks, epicMap);
+    renderDeadlines(pageViewEl, openTasks, epicMap);
     renderColumnLoad(pageViewEl, boardTasks, boardColumns);
-    renderStaleTasks(pageViewEl, boardTasks, epicMap);
+    renderStaleTasks(pageViewEl, openTasks, epicMap);
     renderNoEpic(pageViewEl, boardTasks);
 
     // Collapsible toggles
@@ -117,22 +120,30 @@ export async function initDashboardPage(pageViewEl) {
 // Render helpers
 // ---------------------------------------------------------------------------
 
-function renderStats(pageViewEl, boardTasks, archivedTasks) {
+/**
+ * Whether a stored date falls in the reader's current week, Monday to Sunday.
+ * Compared by dates: a week number says nothing about the year, and an ISO
+ * week can span two of them.
+ * @param {string} value
+ * @param {Date} now
+ * @returns {boolean}
+ */
+export function isThisWeek(value, now) {
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7);
+    const nextMonday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7);
+    const date = toDate(value);
+    return date >= monday && date < nextMonday;
+}
+
+function renderStats(pageViewEl, boardTasks, openTasks, archivedTasks) {
     const now = new Date();
-    const currentWeek = getWeekNumber(now);
-    const currentYear = now.getFullYear();
 
     const activeCount = boardTasks.length;
     const priorityCount = boardTasks.filter(t => t.priority).length;
 
-    const completedThisWeek = archivedTasks.filter(t => {
-        const dateStr = getCompletedDate(t);
-        if (!dateStr) return false;
-        const d = new Date(dateStr);
-        return getWeekNumber(d) === currentWeek && d.getFullYear() === currentYear;
-    }).length;
+    const completedThisWeek = archivedTasks.filter(t => isThisWeek(getCompletedDate(t), now)).length;
 
-    const overdueCount = boardTasks.filter(t => t.deadline && new Date(t.deadline) < now).length;
+    const overdueCount = openTasks.filter(t => t.deadline && new Date(t.deadline) < now).length;
 
     const doneClass = completedThisWeek > 0 ? 'dashStat--positive' : '';
     const overdueClass = overdueCount > 0 ? 'dashStat--danger' : '';
@@ -207,13 +218,13 @@ function renderEpicProgress(pageViewEl, boardTasks, archivedTasks, epics, epicMa
     }).join('');
 }
 
-function renderDeadlines(pageViewEl, boardTasks, epicMap) {
+function renderDeadlines(pageViewEl, openTasks, epicMap) {
     const container = pageViewEl.querySelector('.js-dashDeadlines');
     const now = new Date();
     const soon = new Date(now.getTime() + 48 * 3600000);
     const thisWeek = new Date(now.getTime() + 7 * 24 * 3600000);
 
-    const withDeadlines = boardTasks
+    const withDeadlines = openTasks
         .filter(t => t.deadline)
         .sort((a, b) => new Date(a.deadline) - new Date(b.deadline));
 
@@ -239,7 +250,7 @@ function renderDeadlines(pageViewEl, boardTasks, epicMap) {
             const epicHtml = epic
                 ? `<span class="dashDeadlineItem__epic" style="--epic-color: ${escapeHtml(epic.color || '#9ca3af')}">${escapeHtml(epic.name)}</span>`
                 : '';
-            const dateStr = new Date(t.deadline).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+            const dateStr = toDate(t.deadline).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
             return `
                 <div class="dashDeadlineItem">
                     <span class="dashDeadlineItem__title">${escapeHtml(t.title)}</span>
@@ -296,7 +307,7 @@ function renderColumnLoad(pageViewEl, boardTasks, boardColumns) {
     }).join('');
 }
 
-function renderStaleTasks(pageViewEl, boardTasks, epicMap) {
+function renderStaleTasks(pageViewEl, openTasks, epicMap) {
     const titleEl = pageViewEl.querySelector('.js-dashStaleTitle');
     const body = pageViewEl.querySelector('.js-dashStaleBody');
     const now = new Date();
@@ -306,16 +317,16 @@ function renderStaleTasks(pageViewEl, boardTasks, epicMap) {
         if (task.log && task.log.length > 0) {
             return task.log[task.log.length - 1].date || '';
         }
-        return task.createdDate ? task.createdDate.split('T')[0] : '';
+        return task.createdDate || '';
     };
 
-    const staleTasks = boardTasks
+    const staleTasks = openTasks
         .filter(t => {
             const dateStr = getLastActivityDate(t);
             if (!dateStr) return false;
-            return (now - new Date(dateStr)) > staleThresholdMs;
+            return (now - toDate(dateStr)) > staleThresholdMs;
         })
-        .sort((a, b) => new Date(getLastActivityDate(a)) - new Date(getLastActivityDate(b)));
+        .sort((a, b) => toDate(getLastActivityDate(a)) - toDate(getLastActivityDate(b)));
 
     titleEl.textContent = `Stale tasks (>${STALE_DAYS} days) · ${staleTasks.length}`;
 
@@ -328,7 +339,7 @@ function renderStaleTasks(pageViewEl, boardTasks, epicMap) {
         const epic = t.epicId ? epicMap.get(t.epicId) : null;
         const dateStr = getLastActivityDate(t);
         const daysAgo = dateStr
-            ? Math.floor((now - new Date(dateStr)) / 86400000)
+            ? Math.floor((now - toDate(dateStr)) / 86400000)
             : '?';
         const epicHtml = epic
             ? `<span class="dashStaleItem__epic" style="--epic-color: ${escapeHtml(epic.color || '#9ca3af')}">${escapeHtml(epic.name)}</span>`

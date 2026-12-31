@@ -26,6 +26,9 @@ import { attachmentUrl, uploadAttachmentApi, deleteAttachmentApi } from './api.j
  */
 let ctx = null;
 
+/** The context of the dialog closed last, for `restorePendingFiles()`. */
+let lastCtx = null;
+
 /** DOM references captured once by initAttachments(). */
 let els = null;
 
@@ -165,6 +168,7 @@ export function openAttachmentsFor(taskId, attachments = [], { onChange = null }
  */
 export function closeAttachments() {
     releasePreviewUrls();
+    if (ctx) lastCtx = ctx;
     ctx = null;
     if (els?.attachments) els.attachments.innerHTML = '';
     updateTabCount(0);
@@ -212,6 +216,19 @@ export function takePendingFiles() {
     releasePreviewUrls();
     ctx.pending = [];
     return files;
+}
+
+/**
+ * The way back for `takePendingFiles()` when the save failed: queues the files
+ * again. Also brings the panel back when the dialog was closed meanwhile.
+ * @param {Array<File>} files
+ */
+export function restorePendingFiles(files) {
+    if (!ctx) ctx = lastCtx;
+    if (!ctx) return;
+    const all = [...files, ...takePendingFiles()];
+    render();
+    addFiles(all);
 }
 
 // ==========================================

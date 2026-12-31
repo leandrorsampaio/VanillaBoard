@@ -56,6 +56,56 @@ export function renderInlineMarkdown(text) {
 }
 
 /**
+ * Reads a stored date. A bare `YYYY-MM-DD` is a calendar day and is never
+ * shifted: `new Date()` would read it as UTC midnight, which is the day before
+ * in the Americas. Anything else is a moment.
+ * @param {string} value
+ * @returns {Date} Local midnight for a bare day; Invalid Date for no date
+ */
+export function toDate(value) {
+    const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    return day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])) : new Date(value ?? NaN);
+}
+
+/**
+ * The calendar day of a stored date, in the reader's own time zone.
+ * @param {string} value
+ * @returns {string} YYYY-MM-DD, or '' when it is not a date
+ */
+export function localDay(value) {
+    const date = toDate(value);
+    return isNaN(date) ? '' : toDatetimeLocalValue(date).slice(0, 10);
+}
+
+/**
+ * Runs `fn` when the person comes back to this page: its tab is shown again, or
+ * the Back button brings the page out of the browser's memory as it was left.
+ * @param {Function} fn
+ */
+export function onReturn(fn) {
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') fn();
+    });
+    window.addEventListener('pageshow', (e) => { if (e.persisted) fn(); });
+}
+
+/**
+ * Moves what this browser keeps for a profile (`{alias}:…` in localStorage: the
+ * checklist, the theme, the General settings) to the profile's new alias.
+ * Whatever an older profile left under that alias goes away.
+ * @param {string} oldAlias
+ * @param {string} newAlias
+ */
+export function moveProfileSettings(oldAlias, newAlias) {
+    const keysOf = (alias) => Object.keys(localStorage).filter(key => key.startsWith(`${alias}:`));
+    keysOf(newAlias).forEach(key => localStorage.removeItem(key));
+    for (const key of keysOf(oldAlias)) {
+        localStorage.setItem(newAlias + key.slice(oldAlias.length), localStorage.getItem(key));
+        localStorage.removeItem(key);
+    }
+}
+
+/**
  * Calculates the ISO week number for a given date.
  * @param {Date} date - The date to get the week number for
  * @returns {number} The ISO week number (1-53)

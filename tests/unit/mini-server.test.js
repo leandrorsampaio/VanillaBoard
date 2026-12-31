@@ -163,6 +163,27 @@ describe('mini-server: body parser', () => {
         });
         assert.strictEqual(r.status, 413, 'oversized payload should 413');
     });
+
+    it('answers a request the middleware refuses without waiting for its body', async () => {
+        const guarded = await startApp(app => {
+            app.use((req, res) => res.status(403).json({ error: 'no' }));
+            app.post('/echo', (req, res) => res.json(req.body));
+        });
+        try {
+            const status = await new Promise((resolve, reject) => {
+                const req = http.request({
+                    hostname: '127.0.0.1', port: guarded.port, path: '/echo', method: 'POST',
+                    headers: { 'Content-Length': 1000 }
+                }, (res) => { resolve(res.statusCode); req.destroy(); });
+                req.on('error', reject);
+                req.setTimeout(3000, () => reject(new Error('still waiting for the body')));
+                req.write('x');   // and never the rest
+            });
+            assert.strictEqual(status, 403);
+        } finally {
+            await guarded.close();
+        }
+    });
 });
 
 // =======================================================================

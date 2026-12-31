@@ -72,7 +72,12 @@ class ModalDialog extends HTMLElement {
             ModalDialog._openStack.push(this);
             ModalDialog._syncBodyScroll();
             this._applyDialogAria();
+            // The document only reports the host of a focused card or row; the
+            // element to come back to sits inside its shadow root.
             this._restoreFocusTo = document.activeElement;
+            while (this._restoreFocusTo?.shadowRoot?.activeElement) {
+                this._restoreFocusTo = this._restoreFocusTo.shadowRoot.activeElement;
+            }
             this._focusInitial();
         }
     }

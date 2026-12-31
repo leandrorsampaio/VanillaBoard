@@ -8,7 +8,7 @@ import {
     DEFAULT_CATEGORY_ID, DEFAULT_CHECKLIST_ITEMS,
     DEFAULT_DEADLINE_URGENT_HOURS, DEFAULT_DEADLINE_WARNING_HOURS, THEMES, DEFAULT_PORT
 } from './constants.js';
-import { escapeHtml, toCamelCase, getStoredTheme, setStoredTheme } from './utils.js';
+import { escapeHtml, toCamelCase, getStoredTheme, setStoredTheme, moveProfileSettings } from './utils.js';
 import { openMarkdownModal } from './modals.js';
 import {
     columns, setColumns, epics, setEpics, categories, setCategories, tasks,
@@ -176,12 +176,12 @@ export async function initConfigPage(pageViewEl, { elements }) {
                             <div class="generalConfig__thresholds">
                                 <div class="generalConfig__thresholdRow">
                                     <span class="generalConfig__thresholdLabel --urgent">Urgent (red)</span>
-                                    <input type="number" class="js-cfg-deadlineUrgentHours" min="1" max="999" />
+                                    <input type="number" class="js-cfg-deadlineUrgentHours" aria-label="Urgent, hours" min="1" max="999" />
                                     <span>hours</span>
                                 </div>
                                 <div class="generalConfig__thresholdRow">
                                     <span class="generalConfig__thresholdLabel --warning">Warning (yellow)</span>
-                                    <input type="number" class="js-cfg-deadlineWarningHours" min="1" max="999" />
+                                    <input type="number" class="js-cfg-deadlineWarningHours" aria-label="Warning, hours" min="1" max="999" />
                                     <span>hours</span>
                                 </div>
                             </div>
@@ -426,7 +426,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
             <div class="boardConfigEditor__item" data-col-id="${escapeHtml(col.id)}" draggable="true">
                 <span class="boardConfigEditor__dragHandle" title="Drag to reorder"><svg-icon icon="grip-vertical" size="16"></svg-icon></span>
                 <span class="boardConfigEditor__badge ${idx === 0 ? '--default' : ''}">${idx === 0 ? 'Default' : ''}</span>
-                <input type="text" class="boardConfigEditor__itemName js-colItemName" value="${escapeHtml(col.name)}" data-col-id="${escapeHtml(col.id)}" />
+                <input type="text" class="boardConfigEditor__itemName js-colItemName" aria-label="Column name" value="${escapeHtml(col.name)}" data-col-id="${escapeHtml(col.id)}" />
                 <label class="boardConfigEditor__archiveToggle" title="Show an Archive button on this column">
                     <input type="checkbox" class="js-colArchiveToggle" data-col-id="${escapeHtml(col.id)}" ${col.hasArchive ? 'checked' : ''} />
                     <span>Archive button</span>
@@ -469,6 +469,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
                 const srcIdx = columns.findIndex(c => c.id === dragSrcId);
                 const tgtIdx = columns.findIndex(c => c.id === targetId);
                 if (srcIdx === -1 || tgtIdx === -1) return;
+                const previous = columns;
                 const reordered = [...columns];
                 const [moved] = reordered.splice(srcIdx, 1);
                 reordered.splice(tgtIdx, 0, moved);
@@ -479,8 +480,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
                     setColumns(result.data);
                     renderColumns();
                 } else {
-                    const fetched = await fetchColumnsApi();
-                    setColumns(fetched);
+                    setColumns(await fetchColumnsApi().catch(() => previous));
                     renderColumns();
                     toaster.error('Failed to reorder columns. Changes reverted.');
                 }
@@ -491,17 +491,19 @@ export async function initConfigPage(pageViewEl, { elements }) {
         colList.querySelectorAll('.js-colItemName').forEach(input => {
             input.addEventListener('blur', async () => {
                 const name = input.value.trim();
+                const col = columns.find(c => c.id === input.dataset.colId);
                 if (!name) {
                     toaster.warning('Column name cannot be empty');
-                    const col = columns.find(c => c.id === input.dataset.colId);
                     if (col) input.value = col.name;
                     return;
                 }
+                if (name === col?.name) return;   // nothing changed
                 const result = await updateColumnApi(input.dataset.colId, { name });
+                // Not a redraw: the click or Tab that left the field is still
+                // on its way to another control in this list. Same in the
+                // lists below.
                 if (result.ok) {
-                    const fetched = await fetchColumnsApi();
-                    setColumns(fetched);
-                    renderColumns();
+                    Object.assign(col, result.data);
                 } else {
                     toaster.error(result.error || 'Failed to rename column');
                 }
@@ -636,7 +638,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
                 <div class="epicsEditor__itemMain">
                     <div class="epicsEditor__itemColor" style="background-color: ${escapeHtml(epic.color)};"></div>
                     <div class="epicsEditor__itemInfo">
-                        <input type="text" class="epicsEditor__itemName js-epicItemName" value="${escapeHtml(epic.name)}" data-epic-id="${escapeHtml(epic.id)}" />
+                        <input type="text" class="epicsEditor__itemName js-epicItemName" aria-label="Epic name" value="${escapeHtml(epic.name)}" data-epic-id="${escapeHtml(epic.id)}" />
                         <span class="epicsEditor__itemAlias">Alias: ${escapeHtml(epic.alias)}</span>
                     </div>
                     <span class="js-epicItemColorSlot" data-epic-id="${escapeHtml(epic.id)}"></span>
@@ -701,17 +703,17 @@ export async function initConfigPage(pageViewEl, { elements }) {
         epicsList.querySelectorAll('.js-epicItemName').forEach(input => {
             input.addEventListener('blur', async () => {
                 const name = input.value.trim();
+                const epic = epics.find(e => e.id === input.dataset.epicId);
                 if (!name) {
                     toaster.warning('Epic name cannot be empty');
-                    const epic = epics.find(e => e.id === input.dataset.epicId);
                     if (epic) input.value = epic.name;
                     return;
                 }
+                if (name === epic?.name) return;   // nothing changed
                 const result = await updateEpicApi(input.dataset.epicId, { name });
                 if (result.ok) {
-                    const fetched = await fetchEpicsApi();
-                    setEpics(fetched);
-                    renderEpics();
+                    Object.assign(epic, result.data);
+                    input.nextElementSibling.textContent = `Alias: ${epic.alias}`;
                 } else { toaster.error(result.error); }
             });
         });
@@ -822,7 +824,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
         catList.innerHTML = categories.map(cat => `
             <div class="categoriesEditor__item" data-category-id="${escapeHtml(cat.id)}">
                 <div class="categoriesEditor__itemInfo">
-                    <input type="text" class="categoriesEditor__itemName js-catItemName" value="${escapeHtml(cat.name)}" data-category-id="${escapeHtml(cat.id)}" />
+                    <input type="text" class="categoriesEditor__itemName js-catItemName" aria-label="Category name" value="${escapeHtml(cat.name)}" data-category-id="${escapeHtml(cat.id)}" />
                     ${cat.id === DEFAULT_CATEGORY_ID ? '<span class="categoriesEditor__undeletable">Default (cannot be deleted)</span>' : ''}
                 </div>
                 <span class="js-catItemIconSlot" data-category-id="${escapeHtml(cat.id)}"></span>
@@ -849,17 +851,16 @@ export async function initConfigPage(pageViewEl, { elements }) {
         catList.querySelectorAll('.js-catItemName').forEach(input => {
             input.addEventListener('blur', async () => {
                 const name = input.value.trim();
+                const cat = categories.find(c => c.id === Number(input.dataset.categoryId));
                 if (!name) {
                     toaster.warning('Category name cannot be empty');
-                    const cat = categories.find(c => c.id === Number(input.dataset.categoryId));
                     if (cat) input.value = cat.name;
                     return;
                 }
+                if (name === cat?.name) return;   // nothing changed
                 const result = await updateCategoryApi(Number(input.dataset.categoryId), { name });
                 if (result.ok) {
-                    const fetched = await fetchCategoriesApi();
-                    setCategories(fetched);
-                    renderCategories();
+                    Object.assign(cat, result.data);
                 } else { toaster.error(result.error); }
             });
         });
@@ -1074,7 +1075,8 @@ export async function initConfigPage(pageViewEl, { elements }) {
         backupConfirmMessage.textContent =
             `This replaces all profiles, tasks and settings in this install with the backup's ` +
             `${profileCount} profile${profileCount === 1 ? '' : 's'} and ${taskCount} task${taskCount === 1 ? '' : 's'} ` +
-            `(plus ${archivedCount} archived). Nothing currently here is kept, and it cannot be undone.`;
+            `(plus ${archivedCount} archived). Nothing currently here is kept, and it cannot be undone. ` +
+            `Only import files you made yourself.`;
         backupConfirmModal.open();
     });
 
@@ -1774,10 +1776,10 @@ export async function initConfigPage(pageViewEl, { elements }) {
                         data-profile-id="${escapeHtml(profile.id)}" title="${profile.isDefault ? 'Default profile' : 'Set as default'}">&#9733;</button>
                 <div class="profilesEditor__itemColor" style="background-color: ${escapeHtml(profile.color)};">${escapeHtml(profile.letters)}</div>
                 <div class="profilesEditor__itemInfo">
-                    <input type="text" class="profilesEditor__itemName js-profItemName" value="${escapeHtml(profile.name)}" data-profile-id="${escapeHtml(profile.id)}" />
+                    <input type="text" class="profilesEditor__itemName js-profItemName" aria-label="Profile name" value="${escapeHtml(profile.name)}" data-profile-id="${escapeHtml(profile.id)}" />
                     <span class="profilesEditor__itemAlias">Alias: ${escapeHtml(profile.alias)}</span>
                 </div>
-                <input type="text" class="profilesEditor__itemLetters js-profItemLetters" value="${escapeHtml(profile.letters)}" data-profile-id="${escapeHtml(profile.id)}" maxlength="3" />
+                <input type="text" class="profilesEditor__itemLetters js-profItemLetters" aria-label="Profile letters" value="${escapeHtml(profile.letters)}" data-profile-id="${escapeHtml(profile.id)}" maxlength="3" />
                 <span class="js-profItemColorSlot" data-profile-id="${escapeHtml(profile.id)}"></span>
                 <button class="profilesEditor__deleteBtn js-profDeleteBtn" data-profile-id="${escapeHtml(profile.id)}" title="Delete profile" aria-label="Delete profile"><svg-icon icon="trash" size="16"></svg-icon></button>
             </div>
@@ -1801,15 +1803,32 @@ export async function initConfigPage(pageViewEl, { elements }) {
         profList.querySelectorAll('.js-profItemName').forEach(input => {
             input.addEventListener('blur', async () => {
                 const name = input.value.trim();
+                const profile = profiles.find(p => p.id === input.dataset.profileId);
                 if (!name) {
                     toaster.warning('Profile name cannot be empty');
-                    const p = profiles.find(p => p.id === input.dataset.profileId);
-                    if (p) input.value = p.name;
+                    if (profile) input.value = profile.name;
+                    return;
+                }
+                if (name === profile?.name) return;   // nothing changed
+                // The address follows the name, so renaming the profile you are
+                // in means leaving this page: its notes have to be saved first.
+                const { id, alias: oldAlias } = activeProfile;
+                const isOpenProfile = input.dataset.profileId === id;
+                if (isOpenProfile && toCamelCase(name) !== oldAlias && !(await elements.notesWidget.flush())) {
+                    toaster.warning('Your notes are not saved yet. Rename the profile once they are.');
+                    input.value = profiles.find(p => p.id === id).name;
                     return;
                 }
                 const result = await updateProfileApi(input.dataset.profileId, { name });
-                if (result.ok) { await refreshProfiles(); renderProfiles(); }
-                else { toaster.error(result.error); }
+                if (result.ok && isOpenProfile && result.data.alias !== oldAlias) {
+                    moveProfileSettings(oldAlias, result.data.alias);
+                    window.location.href = `/${result.data.alias}/config`;
+                    return;
+                }
+                if (result.ok) {
+                    Object.assign(profile, result.data);
+                    input.nextElementSibling.textContent = `Alias: ${profile.alias}`;
+                } else { toaster.error(result.error); }
             });
         });
 
@@ -1818,15 +1837,18 @@ export async function initConfigPage(pageViewEl, { elements }) {
             input.addEventListener('input', () => { input.value = input.value.toUpperCase().replace(/[^A-Z]/g, ''); });
             input.addEventListener('blur', async () => {
                 const letters = input.value.trim().toUpperCase();
+                const profile = profiles.find(p => p.id === input.dataset.profileId);
                 if (!letters) {
                     toaster.warning('Profile letters cannot be empty');
-                    const p = profiles.find(p => p.id === input.dataset.profileId);
-                    if (p) input.value = p.letters;
+                    if (profile) input.value = profile.letters;
                     return;
                 }
+                if (letters === profile?.letters) return;   // nothing changed
                 const result = await updateProfileApi(input.dataset.profileId, { letters });
-                if (result.ok) { await refreshProfiles(); renderProfiles(); }
-                else { toaster.error(result.error); }
+                if (result.ok) {
+                    Object.assign(profile, result.data);
+                    input.closest('.profilesEditor__item').querySelector('.profilesEditor__itemColor').textContent = profile.letters;
+                } else { toaster.error(result.error); }
             });
         });
 

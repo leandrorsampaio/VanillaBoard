@@ -15,7 +15,7 @@ import { initAttachments } from './js/attachments.js';
 import { buildPreviewPlan, countPreviewedChanges } from './js/board-preview.js';
 import { buildSuggestions } from './js/assistant-suggestions.js';
 import * as assistantChat from './js/assistant-chat.js';
-import { formatRelativeTime, getDeadlineLevel, toDatetimeLocalValue, formatBytes } from './js/utils.js';
+import { formatRelativeTime, getDeadlineLevel, toDatetimeLocalValue, formatBytes, onReturn } from './js/utils.js';
 import {
     tasks,
     setTasks,
@@ -218,6 +218,7 @@ import {
         showNotesToggle: document.querySelector('.js-showNotes'),
         generalConfigCancel: document.querySelector('.js-generalConfigCancel'),
         generalConfigSave: document.querySelector('.js-generalConfigSave'),
+        appWelcome: document.querySelector('.js-appWelcome'),
         dailyChecklist: document.querySelector('daily-checklist'),
         notesWidget: document.querySelector('notes-widget'),
 
@@ -297,6 +298,51 @@ import {
         `;
     }
 
+    /** In place of any page: without the profiles there is nothing to show, and
+     * an empty board would look as if everything was gone. */
+    function showLoadError() {
+        elements.appContainer.style.display = 'none';
+        elements.pageView.style.display = '';
+        elements.pageView.innerHTML = `
+            <div class="placeholderPage" role="alert">
+                <h2 class="placeholderPage__title">This page could not load</h2>
+                <p class="placeholderPage__description">The server does not answer, or you have to sign in again. Your data is still there.</p>
+                <button type="button" class="btn --primary js-reloadBtn">Reload</button>
+            </div>
+        `;
+        elements.pageView.querySelector('.js-reloadBtn').addEventListener('click', () => window.location.reload());
+    }
+
+    /** @type {boolean} One notice is enough, however many requests fail. */
+    let isProfileNoticeShown = false;
+
+    /**
+     * This page's profile was renamed or deleted somewhere else, so every save
+     * here fails. Says where to go. Never goes there by itself: text that is not
+     * saved yet would be lost.
+     */
+    async function showProfileMissing() {
+        if (isProfileNoticeShown || !activeProfile) return;
+        isProfileNoticeShown = true;
+        let current;
+        try {
+            current = (await fetchProfilesApi()).find(p => p.id === activeProfile.id);
+        } catch {
+            isProfileNoticeShown = false;   // the next failed request asks again
+            return;
+        }
+        const { page } = parsePath();
+        const message = current
+            ? `This profile is now called "${current.name}". Copy any text you have not saved, then open it there.`
+            : 'This profile was deleted. Copy any text you have not saved.';
+        elements.toaster.warning(message, 0, {
+            label: current ? 'Open' : 'Leave',
+            onClick: () => {
+                window.location.href = current ? `/${current.alias}${page === 'board' ? '' : `/${page}`}` : '/';
+            }
+        });
+    }
+
     // ==========================================
     // Task Operations
     // ==========================================
@@ -315,6 +361,36 @@ import {
             renderAllColumns();
         } catch (error) {
             console.error('Error fetching tasks:', error);
+        }
+    }
+
+    /**
+     * Brings an open board up to date when the person comes back to it: another
+     * tab or an AI app may have changed it. Waits for nothing and says nothing.
+     * Skipped while something is in progress here — an open dialog, a move, a
+     * preview.
+     */
+    async function refreshBoard() {
+        const isBusy = () => isMoving || previewPlan || document.querySelector('modal-dialog[open]');
+        if (isBusy()) return;
+        const before = tasks;
+        try {
+            const [newColumns, newCategories, newEpics, newTasks] = await Promise.all([
+                fetchColumnsApi(), fetchCategoriesApi(), fetchEpicsApi(), fetchTasksApi()
+            ]);
+            // Another list by now: something was moved or removed meanwhile.
+            if (isBusy() || tasks !== before) return;
+            if (JSON.stringify(newColumns) !== JSON.stringify(columns)) {
+                setColumns(newColumns);
+                initKanban(columns);
+            }
+            setCategories(newCategories);
+            setEpics(newEpics);
+            setTasks(newTasks);
+            renderCategoryFilters(elements.categoryFilter);
+            renderAllColumns();
+        } catch (error) {
+            console.error('Error refreshing the board:', error);
         }
     }
 
@@ -349,7 +425,10 @@ import {
      */
     async function moveTask(id, newStatus, newPosition) {
         // Prevent race condition: ignore if already processing a move
-        if (isMoving) return false;
+        if (isMoving) {
+            elements.toaster.info('Still saving the last move. Try again in a moment.');
+            return false;
+        }
         isMoving = true;
 
         // Save snapshot for potential rollback
@@ -520,6 +599,29 @@ import {
     }
 
     /**
+     * Sets a card's deadline text and colour for the current time.
+     * @param {HTMLElement} card - A task-card with `data-deadline`
+     */
+    function updateDeadlineChip(card) {
+        const { deadline } = card.dataset;
+        card.dataset.deadlineLevel = getDeadlineLevel(deadline, getDeadlineThresholds(activeProfile.alias));
+        card.dataset.deadlineText = formatRelativeTime(deadline);
+    }
+
+    /**
+     * Updates what depends on the time of day on a page that stays open: the
+     * header date, the daily checklist's reset and the deadline chips. Each is
+     * changed in place, so a drag, an open dialog or typing is not disturbed.
+     */
+    function followClock() {
+        elements.appWelcome.refresh();
+        elements.dailyChecklist.refresh();
+        document.querySelectorAll('kanban-column').forEach(column => {
+            column.shadowRoot.querySelectorAll('task-card[data-deadline]').forEach(updateDeadlineChip);
+        });
+    }
+
+    /**
      * Creates a task-card custom element with event handlers.
      * @param {Object} task - The task data object
      * @returns {HTMLElement} The configured task-card custom element
@@ -555,10 +657,8 @@ import {
 
         // Deadline chip data
         if (task.deadline) {
-            card.dataset.deadline      = task.deadline;
-            const thresholds           = getDeadlineThresholds(activeProfile.alias);
-            card.dataset.deadlineLevel = getDeadlineLevel(task.deadline, thresholds);
-            card.dataset.deadlineText  = formatRelativeTime(task.deadline);
+            card.dataset.deadline = task.deadline;
+            updateDeadlineChip(card);
         }
 
         // Story points — drives the size chip on the card
@@ -940,7 +1040,8 @@ import {
             task = await captureTaskApi(text);
         } catch (error) {
             // The one failure the user must hear about: nothing was saved.
-            elements.toaster.error('Could not capture that note — nothing was saved');
+            elements.toaster.error('Not saved. Your note is back in the capture bar.');
+            elements.quickCapture.giveBack(text);
             return;
         }
 
@@ -1251,10 +1352,11 @@ import {
             syncScheduleSummary(elements);
         });
 
-        // Epic and point pills are toggleable: clicking the selected one again
-        // clears it (= no epic / unestimated). Radios don't natively un-check,
-        // so capture the pre-click state on mousedown and un-check on click if
-        // it was already set.
+        // Epic and point pills are toggleable: clicking the selected one again,
+        // or Space on it, clears it (= no epic / unestimated). Radios don't
+        // natively un-check, so capture the pre-click state on mousedown and
+        // un-check on click if it was already set. A click on a pill ends as a
+        // click on its radio, and so does an arrow key; only that one counts.
         const wireTogglePills = (container, pillClass) => {
             if (!container) return;
             container.addEventListener('mousedown', (e) => {
@@ -1262,8 +1364,15 @@ import {
                 if (radio) radio._wasChecked = radio.checked;
             });
             container.addEventListener('click', (e) => {
-                const radio = e.target.closest(pillClass)?.querySelector('input');
-                if (radio && radio._wasChecked) radio.checked = false;
+                if (!e.target._wasChecked) return;
+                e.target.checked = false;
+                e.target._wasChecked = false;
+            });
+            // keyup is where the browser would select the radio
+            container.addEventListener('keyup', (e) => {
+                if (e.key !== ' ' || !e.target.checked) return;
+                e.target.checked = false;
+                e.preventDefault();
             });
         };
         wireTogglePills(elements.epicPills, '.taskForm__epicPill');
@@ -1429,6 +1538,7 @@ import {
         initEventListeners();
         initAttachments(elements);
         initAssistantDock();
+        window.addEventListener('profile-missing', showProfileMissing);
 
         // Quick capture is global: the bar lives in index.html on every page,
         // and the `c` shortcut opens it wherever the user happens to be.
@@ -1469,6 +1579,8 @@ import {
             elements.profileSelector.setProfiles(fetchedProfiles);
             elements.profileSelector.setActiveProfile(matchedProfile);
             loadGeneralConfig();
+            setInterval(followClock, SNOOZE_CHECK_INTERVAL_MS);
+            onReturn(followClock);
 
             // Sidebar: set alias + active page for link hrefs and active state
             elements.navSidebar.setAttribute('alias', matchedProfile.alias);
@@ -1524,6 +1636,8 @@ import {
             }
         } catch (error) {
             console.error('Error fetching profiles:', error);
+            showLoadError();
+            return;
         }
 
         // Board-only: inject toolbar and wire board event listeners
@@ -1566,6 +1680,7 @@ import {
         // Render category filters now that dynamic categories are loaded
         renderCategoryFilters(elements.categoryFilter);
         renderAllColumns();
+        onReturn(refreshBoard);
 
         // Suggestions are facts about the board, so they can only be computed
         // once the board data has landed — initBoardEventListeners() runs

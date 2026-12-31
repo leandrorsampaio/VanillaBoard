@@ -87,10 +87,10 @@ export default {
         }
 
         // A file — a path with an extension — comes straight from the assets,
-        // except the installer page, which the app redirects once installed.
-        // A miss still goes to the app, so it 404s exactly as Node does.
+        // except a page: the app adds its Content-Security-Policy, and it
+        // redirects the installer once installed. A miss still goes to the app, so it 404s exactly as Node does.
         const isFile = /\.[^/]*$/.test(url.pathname) && !url.pathname.startsWith('/api/');
-        if (isFile && url.pathname !== '/install.html') {
+        if (isFile && !url.pathname.endsWith('.html')) {
             const asset = await env.ASSETS.fetch(request);
             if (asset.status !== 404) return asset;
         }

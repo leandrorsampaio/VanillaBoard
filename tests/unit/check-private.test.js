@@ -17,6 +17,8 @@ const SK = join('sk', '-ant-api03-', 'a1B2c3D4e5F6g7H8i9J0');
 const GHP = join('gh', 'p_', 'a1B2c3D4e5'.repeat(4));
 const PAT = join('github', '_pat_', 'a1B2c3D4e5'.repeat(4));
 const AWS = join('AK', 'IA', 'Q1W2E3R4T5Y6U7I8');
+const GROQ = join('gs', 'k_', 'a1B2c3D4e5'.repeat(5));
+const GOOGLE = join('AI', 'za', 'Sy1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7');
 const KEY = join('-----BEGIN ', 'RSA PRIVATE', ' KEY-----');
 const WORD = 'Flumberwick';
 
@@ -79,6 +81,10 @@ describe('check-private --staged', () => {
         ['Windows path', WINDOWS, 'Windows home'], ['escaped Windows path', WINDOWS.replace(/\\/g, '\\\\'), 'Windows home'],
         ['sk key', SK, 'sk-'], ['ghp token', GHP, 'GitHub'], ['fine-grained token', PAT, 'GitHub'],
         ['AWS key', AWS, 'AWS'], ['private key', KEY, 'private key'],
+        ['Groq key', GROQ, 'Groq'], ['Google key', GOOGLE, 'Google'],
+        ['macOS path on the data volume', join('/System/Volumes/Data', MAC), 'macOS home'],
+        ['macOS path in a compiler flag', join('-I', MAC), 'macOS home'],
+        ['backup of a board', join('x","for', 'mat": "vanilla-board', '-backup'), 'backup of a board'],
         ['private word, any case', `x ${WORD.toUpperCase()}y`, 'private word #1'],
         ['private word as plain text', 'at QUUX.co (x) now', 'private word #2']
     ]) {
@@ -90,7 +96,8 @@ describe('check-private --staged', () => {
         });
     }
 
-    for (const name of ['data/home/tasks.json', 'wrangler.jsonc', '.data-folder', '.env', 'sub/.env.local', '.dev.vars']) {
+    for (const name of ['data/home/tasks.json', 'wrangler.jsonc', '.data-folder', '.env', 'sub/.env.local', '.dev.vars',
+        'vanilla-board-backup-2026-01-31.json', 'old/tracker.db', 'safety-copies/x.json']) {
         it(`blocks the file ${name}`, () => {
             stage(name, 'x\n');
             assertFound(check('--staged'), name);
@@ -129,6 +136,15 @@ describe('check-private --staged', () => {
     it('checks only the name of a binary file', () => {
         stage('a.bin', Buffer.from(`\0${WORD}`));
         assertClean(check('--staged'));
+    });
+
+    it('reads UTF-16 text', () => {
+        const little = Buffer.from(`\uFEFFfine\n${WORD}\n`, 'utf16le');
+        stage('le.txt', little);
+        stage('be.txt', Buffer.from(little).swap16());
+        assertFound(check('--staged'), 'le.txt:2', 'be.txt:2');
+        git('commit', '-qm', 'base');
+        assertFound(check('--all'), 'le.txt:2', 'be.txt:2');
     });
 
     it('works from a subfolder', () => {
@@ -195,6 +211,18 @@ describe('check-private --all', () => {
         stage('a.txt', 'clean\n');
         commit('clean up');
         assertFound(check('--all'), 'a.txt:1', '.env', 'message:1', 'private word #1');
+    });
+
+    it('looks at who made the commits, and names each person once', () => {
+        env.GIT_AUTHOR_EMAIL = `t@${WORD}.example`;
+        for (const text of ['one', 'two']) {
+            stage('a.txt', `${text}\n`);
+            assertClean(check('--staged'));
+            commit(text);
+        }
+        const result = check('--all');
+        assertFound(result, 'author  private word #1');
+        assert.strictEqual(result.stderr.match(/private word/g).length, 1);
     });
 
     it('looks at other branches, tag messages and unstaged edits', () => {

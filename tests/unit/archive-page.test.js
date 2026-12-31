@@ -2,78 +2,32 @@
  * Unit tests for archive-page pure functions.
  * Tests getCompletedDate and sortTasks comparator logic.
  *
- * Functions are duplicated here because the test runner is CommonJS and
- * cannot import ES modules from /public.
- * Source of truth: /public/js/archive-page.js
- *
  * Run with: node --test tests/unit/archive-page.test.js
  */
 
-const { describe, it } = require('node:test');
+const { describe, it, before } = require('node:test');
 const assert = require('node:assert');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 
-// ===========================================
-// Copies of archive-page.js pure functions
-// Source of truth: /public/js/archive-page.js — duplicated here because
-// the test runner uses CommonJS and cannot import ES modules from /public.
-// ===========================================
+const MODULE_URL = pathToFileURL(path.join(__dirname, '..', '..', 'public', 'js', 'archive-page.js')).href;
 
-function getCompletedDate(task) {
-    if (task.log && task.log.length > 0) {
-        return task.log[task.log.length - 1].date || '';
-    }
-    return task.createdDate ? task.createdDate.split('T')[0] : '';
-}
-
-function sortTasks(a, b, field, direction, epicMap, categoryMap) {
-    let aVal, bVal;
-
-    switch (field) {
-        case 'title':
-            aVal = (a.title || '').toLowerCase();
-            bVal = (b.title || '').toLowerCase();
-            break;
-        case 'epicName': {
-            const aEpic = a.epicId ? epicMap.get(a.epicId) : null;
-            const bEpic = b.epicId ? epicMap.get(b.epicId) : null;
-            aVal = aEpic ? aEpic.name.toLowerCase() : null;
-            bVal = bEpic ? bEpic.name.toLowerCase() : null;
-            break;
-        }
-        case 'categoryName': {
-            const aCat = a.category ? categoryMap.get(Number(a.category)) : null;
-            const bCat = b.category ? categoryMap.get(Number(b.category)) : null;
-            aVal = aCat ? aCat.name.toLowerCase() : null;
-            bVal = bCat ? bCat.name.toLowerCase() : null;
-            break;
-        }
-        case 'completedDate':
-            aVal = getCompletedDate(a);
-            bVal = getCompletedDate(b);
-            break;
-        default:
-            return 0;
-    }
-
-    if (aVal === null && bVal === null) return 0;
-    if (aVal === null) return 1;
-    if (bVal === null) return -1;
-
-    let cmp;
-    if (field === 'completedDate') {
-        cmp = new Date(aVal) - new Date(bVal);
-    } else {
-        cmp = aVal < bVal ? -1 : aVal > bVal ? 1 : 0;
-    }
-
-    return direction === 'asc' ? cmp : -cmp;
-}
+let getCompletedDate, sortTasks;
+before(async () => { ({ getCompletedDate, sortTasks } = await import(MODULE_URL)); });
 
 // ===========================================
 // Tests: getCompletedDate
 // ===========================================
 
 describe('getCompletedDate', () => {
+    it('prefers completedDate, which a later log entry does not change', () => {
+        const task = {
+            completedDate: '2026-02-10T09:00:00.000Z',
+            log: [{ date: '2026-02-20T09:00:00.000Z', action: 'Archived' }]
+        };
+        assert.strictEqual(getCompletedDate(task), '2026-02-10T09:00:00.000Z');
+    });
+
     it('returns last log entry date when log exists', () => {
         const task = {
             createdDate: '2026-01-01T10:00:00Z',
@@ -85,19 +39,19 @@ describe('getCompletedDate', () => {
         assert.strictEqual(getCompletedDate(task), '2026-02-10');
     });
 
-    it('falls back to createdDate split when log is empty', () => {
+    it('falls back to createdDate when log is empty', () => {
         const task = {
             createdDate: '2026-01-15T08:30:00Z',
             log: []
         };
-        assert.strictEqual(getCompletedDate(task), '2026-01-15');
+        assert.strictEqual(getCompletedDate(task), '2026-01-15T08:30:00Z');
     });
 
-    it('falls back to createdDate split when log is undefined', () => {
+    it('falls back to createdDate when log is undefined', () => {
         const task = {
             createdDate: '2026-03-04T00:00:00Z'
         };
-        assert.strictEqual(getCompletedDate(task), '2026-03-04');
+        assert.strictEqual(getCompletedDate(task), '2026-03-04T00:00:00Z');
     });
 
     it('returns empty string when log is empty and no createdDate', () => {
@@ -144,6 +98,12 @@ describe('sortTasks — title', () => {
     it('is case-insensitive (banana before Cherry)', () => {
         const result = sortTasks(taskB, taskC, 'title', 'asc', epicMap, categoryMap);
         assert.ok(result < 0, `Expected negative, got ${result}`);
+    });
+
+    it('sorts Ä, Ö, Ü with their letters and numbers by value', () => {
+        const titles = ['Zoll', 'Übersetzung', 'Woche 10', 'Ärztin', 'Miete', 'Woche 9', 'Angebot'];
+        titles.sort((a, b) => sortTasks({ title: a }, { title: b }, 'title', 'asc', epicMap, categoryMap));
+        assert.deepStrictEqual(titles, ['Angebot', 'Ärztin', 'Miete', 'Übersetzung', 'Woche 9', 'Woche 10', 'Zoll']);
     });
 
     it('returns 0 for equal titles', () => {
@@ -219,6 +179,13 @@ describe('sortTasks — completedDate', () => {
     it('sorts completedDate descending (newer first)', () => {
         const result = sortTasks(older, newer, 'completedDate', 'desc', epicMap, categoryMap);
         assert.ok(result > 0, `Expected positive, got ${result}`);
+    });
+
+    it('orders an old bare day among moments', () => {
+        const moment = (completedDate) => ({ completedDate });
+        const bare = { log: [{ date: '2026-02-01', action: 'X' }] };
+        assert.ok(sortTasks(moment('2026-01-30T10:00:00.000Z'), bare, 'completedDate', 'asc', epicMap, categoryMap) < 0);
+        assert.ok(sortTasks(bare, moment('2026-02-03T10:00:00.000Z'), 'completedDate', 'asc', epicMap, categoryMap) < 0);
     });
 
     it('equal dates return 0', () => {

@@ -115,3 +115,65 @@ describe('Data folder — a server started with .data-folder', () => {
         assert.ok(!fs.existsSync(path.join(temp, 'app', 'data')));
     });
 });
+
+describe('Data folder — warnings at start', () => {
+    const running = [];
+    let temp, dataDir;
+
+    before(() => {
+        temp = fs.mkdtempSync(path.join(os.tmpdir(), 'tracker-warn-'));
+        dataDir = path.join(temp, 'not-there');
+    });
+    after(async () => {
+        for (const server of running) await server.stop();
+        fs.rmSync(temp, { recursive: true, force: true });
+    });
+
+    /** Starts a server and waits until it listens; `log()` is all it printed. */
+    async function start() {
+        const port = await freePort();
+        const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
+            env: { ...process.env, DATA_DIR: dataDir, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe']
+        });
+        let output = '';
+        for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { output += chunk; });
+        const server = {
+            base: `http://127.0.0.1:${port}`,
+            log: () => output,
+            stop: () => new Promise(resolve => { child.once('exit', resolve); child.kill(); })
+        };
+        running.push(server);
+        await waitFor(() => output.includes('server running at'));
+        return server;
+    }
+
+    async function waitFor(isTrue) {
+        for (let attempt = 0; !isTrue(); attempt++) {
+            assert.ok(attempt < 100, 'waited too long');
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
+    }
+
+    it('say that a named folder is missing, then that two servers share one', async () => {
+        const first = await start();
+        assert.match(first.log(), /does not exist/);
+        const state = async () => (await (await fetch(`${first.base}/api/install`)).json()).dataFolderMissing;
+        assert.strictEqual(await state(), true);
+        await fetch(`${first.base}/api/install`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ profileName: 'Home', storage: 'json' })
+        });
+        assert.strictEqual(await state(), false);
+        await waitFor(() => fs.existsSync(path.join(dataDir, 'server.pid')));
+
+        const second = await start();
+        await waitFor(() => /Another server \(process \d+\)/.test(second.log()));
+        assert.doesNotMatch(second.log(), /does not exist/);
+
+        for (const server of running.splice(0)) await server.stop();
+        const alone = await start();
+        await fetch(`${alone.base}/api/install`);
+        assert.doesNotMatch(alone.log(), /Another server/, 'the last one has stopped');
+    });
+});

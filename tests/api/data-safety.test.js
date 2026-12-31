@@ -53,7 +53,7 @@ function send(port, method, urlPath, body, headers = {}) {
 }
 
 /** Starts and installs a server with one profile, "Demo". */
-async function startServer(env = {}) {
+async function startServer(env = {}, storage = 'json') {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tracker-safety-'));
     const port = await freePort();
     const child = spawn(process.execPath, [SERVER], {
@@ -67,7 +67,7 @@ async function startServer(env = {}) {
         }
     }
     const api = (method, urlPath, body, headers) => send(port, method, urlPath, body, headers);
-    assert.strictEqual((await api('POST', '/api/install', { profileName: 'Demo', storage: 'json' })).status, 201);
+    assert.strictEqual((await api('POST', '/api/install', { profileName: 'Demo', storage })).status, 201);
     return {
         api, port, dataDir,
         stop: () => new Promise(resolve => {
@@ -199,6 +199,90 @@ describe('Profiles that would share a folder', () => {
             assert.strictEqual((await api('GET', TASKS)).body.length, 1);
         }
     });
+
+    it('refuses the name "Profiles", whose addresses are taken', async () => {
+        assert.strictEqual((await api('POST', '/api/profiles', { name: 'Profiles', color: '#2E86DE', letters: 'PR' })).status, 400);
+        const demo = (await api('GET', '/api/profiles')).body.find(p => p.alias === 'demo');
+        assert.strictEqual((await api('PUT', `/api/profiles/${demo.id}`, { name: 'profiles!' })).status, 400);
+        assert.strictEqual((await api('GET', TASKS)).body.length, 1);
+    });
+});
+
+for (const storage of ['json', 'sqlite']) {
+    describe(`A rename that cannot be finished — ${storage}`, {
+        skip: storage === 'sqlite' && !require('node:module').isBuiltin('node:sqlite') && 'node:sqlite is not available'
+    }, () => {
+        let server, api, rename;
+        before(async () => {
+            server = await startServer({}, storage);
+            ({ api } = server);
+            const task = (await api('POST', TASKS, { title: 'Mine' })).body;
+            await api('POST', `${TASKS}/${task.id}/attachments`, 'hi', { 'Content-Type': 'text/plain' });
+            const [demo] = (await api('GET', '/api/profiles')).body;
+            rename = (name) => api('PUT', `/api/profiles/${demo.id}`, { name });
+        });
+        after(() => server.stop());
+
+        const assertUntouched = async () => {
+            assert.deepStrictEqual((await api('GET', '/api/profiles')).body.map(p => p.alias), ['demo']);
+            const [task] = (await api('GET', TASKS)).body;
+            assert.strictEqual(task.title, 'Mine');
+            assert.strictEqual((await api('GET', `${TASKS}/${task.id}/attachments/${task.attachments[0].id}`)).body, 'hi');
+        };
+
+        it('is refused when files of an earlier profile are in the way', async () => {
+            fs.mkdirSync(path.join(server.dataDir, 'personal', 'attachments', 'old'), { recursive: true });
+            const refused = await rename('Personal');
+            assert.strictEqual(refused.status, 400);
+            assert.match(refused.body.error, /attached files/);
+            await assertUntouched();
+        });
+
+        it('is undone when a later step fails', async () => {
+            fs.writeFileSync(path.join(server.dataDir, 'broken'), 'a file where the folder should go');
+            assert.strictEqual((await rename('Broken')).status, 500);
+            await assertUntouched();
+        });
+    });
+}
+
+describe('Category ids', () => {
+    let server, api;
+    before(async () => { server = await startServer(); ({ api } = server); });
+    after(() => server.stop());
+
+    it('are not used again while an archived task has one', async () => {
+        const add = async (name) => (await api('POST', '/api/demo/categories', { name, icon: 'star' })).body.id;
+        const old = await add('Clients');
+        await api('POST', TASKS, { title: 'Invoice', status: 'done', category: old });
+        await api('POST', `${TASKS}/archive`, { columnId: 'done' });
+        await api('DELETE', `/api/demo/categories/${old}`);
+        assert.strictEqual(await add('Fun'), old + 1);
+    });
+});
+
+describe('Rate limits', () => {
+    let server, api;
+    before(async () => { server = await startServer({ RATE_LIMIT_DISABLED: '0' }); ({ api } = server); });
+    after(() => server.stop());
+
+    it('count reads, writes and AI calls apart, and mcp.js on its own', async () => {
+        const statuses = async (n, ...args) => {
+            const found = new Set();
+            for (let i = 0; i < n; i++) found.add((await api(...args)).status);
+            return [...found];
+        };
+        const write = ['POST', '/api/demo/notes', { content: 'x' }];
+        const chat = ['POST', '/api/demo/ai/chat', { messages: [] }];   // 400, but counted
+        assert.deepStrictEqual(await statuses(100, ...write), [200]);
+        assert.deepStrictEqual(await statuses(20, ...chat), [400], 'writes use up no AI calls');
+        assert.deepStrictEqual(await statuses(1, ...chat), [429]);
+        assert.deepStrictEqual(await statuses(145, ...write), [200, 429], 'AI calls use up no writes');
+        assert.deepStrictEqual(await statuses(1, 'GET', TASKS), [200]);
+
+        assert.deepStrictEqual(await statuses(1, ...write, { 'X-Vanilla-Board-Client': 'mcp' }), [200]);
+        assert.deepStrictEqual(await statuses(1, ...write, { 'X-Vanilla-Board-Client': 'other' }), [429]);
+    });
 });
 
 describe('Requests that do not come from the app', () => {
@@ -217,6 +301,15 @@ describe('Requests that do not come from the app', () => {
             const res = await api('POST', '/api/backup', bundle, { 'Content-Type': 'text/plain', ...headers });
             assert.strictEqual(res.status, 403, JSON.stringify(headers));
         }
+    });
+
+    it('refuses reads of the API by another site, but lets a link open a page or a download', async () => {
+        const read = async (url, headers) => (await api('GET', url, null, headers)).status;
+        const cross = { 'Sec-Fetch-Site': 'cross-site' };
+        assert.strictEqual(await read(TASKS, { ...cross, 'Sec-Fetch-Dest': 'image' }), 403);
+        assert.strictEqual(await read(TASKS, { ...cross, 'Sec-Fetch-Dest': 'document' }), 200);
+        assert.strictEqual(await read('/demo', { ...cross, 'Sec-Fetch-Dest': 'document' }), 200);
+        assert.strictEqual((await api('POST', TASKS, { title: 'x' }, { ...cross, 'Sec-Fetch-Dest': 'document' })).status, 403);
     });
 
     it('accepts the app itself and tools that are not browsers', async () => {

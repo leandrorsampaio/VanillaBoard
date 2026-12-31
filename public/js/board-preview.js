@@ -24,6 +24,8 @@
  * has to be re-simulated.
  */
 
+import { localDay } from './utils.js';
+
 /** Which proposal wins when one task has several. Delete is the most consequential. */
 const KIND_RANK = { delete: 3, move: 2, update: 1 };
 
@@ -62,8 +64,9 @@ export function describeProposal(proposal, { columnById, epicById, categoryById 
         if (field === 'epicId') return `epic → ${epicById.get(value)?.name || 'none'}`;
         if (field === 'category') return `category → ${categoryById.get(value)?.name || value}`;
         if (field === 'priority') return value ? 'mark priority' : 'clear priority';
-        if (field === 'deadline') return value ? `deadline → ${String(value).split('T')[0]}` : 'clear deadline';
-        if (field === 'description') return 'rewrite description';
+        if (field === 'deadline') return value ? `deadline → ${localDay(value)}` : 'clear deadline';
+        // In full: it replaces what is there, so it has to be readable first.
+        if (field === 'description') return value ? `new description: "${value}"` : 'clear description';
         if (field === 'title') return `rename to "${value}"`;
         return `${label} → ${value}`;
     });

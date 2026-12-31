@@ -127,6 +127,20 @@ describe('arguments', () => {
         assert.deepStrictEqual(board.writes()[0].body, { category: 2, epicId: 'e2' });
     });
 
+    it('refuses the id of one column that is the name of another, and says how to name each', async () => {
+        const columns = [{ id: 'done', name: 'Review', order: 0, hasArchive: true }, { id: 'done2', name: 'Done', order: 1, hasArchive: true }];
+        const over = { 'GET /api/work/columns': columns, 'POST /api/work/tasks/archive': { archivedCount: 1 } };
+        const board = fakeBoard({ over });
+        const refused = await board.tools.call('move_task', { id: 't1', column: 'done' });
+        assert.strictEqual(refused.isError, true);
+        assert.match(refused.text, /"Review".*"done2"/);
+        assert.strictEqual(board.writes().length, 0);
+        for (const [column, id] of [['Review', 'done'], ['done2', 'done2']]) {
+            await board.tools.call('move_task', { id: 't1', column });
+            assert.strictEqual(board.writes().at(-1).body.newStatus, id);
+        }
+    });
+
     it('wants a profile when there are several', async () => {
         const two = [{ id: 'a', name: 'Work', alias: 'work' }, { id: 'b', name: 'Home', alias: 'home' }];
         const board = fakeBoard({ over: { 'GET /api/profiles': two } });
@@ -154,6 +168,17 @@ describe('tools', () => {
         const overview = JSON.parse((await board.tools.call('get_overview', {})).text);
         assert.strictEqual(overview.counts.overdue, 1);
         assert.strictEqual(overview.today, '2026-06-15');
+    });
+
+    it('does not count finished work as overdue, and gives the history as local days', async () => {
+        const log = [{ date: '2026-06-09', action: 'Moved' }, { date: iso(10), action: 'Finished' }];
+        const board = fakeBoard({ over: { 'GET /api/work/tasks': [
+            { id: 't1', title: 'Sent late', status: 'done', position: 0, category: 1, deadline: iso(14), log }
+        ] } });
+        const overview = JSON.parse((await board.tools.call('get_overview', {})).text);
+        assert.strictEqual(overview.counts.overdue, 0);
+        const { history } = JSON.parse((await board.tools.call('get_task', { id: 't1' })).text);
+        assert.deepStrictEqual(history.map(entry => entry.date), ['2026-06-09', '2026-06-10']);
     });
 
     it('limits a search and still says the total', async () => {
@@ -220,7 +245,44 @@ describe('tools', () => {
     it('appends notes without a copy', async () => {
         const board = fakeBoard();
         await board.tools.call('write_notes', { mode: 'append', content: 'line two' });
-        assert.deepStrictEqual(board.writes(), [{ method: 'POST', path: '/api/work/notes', body: { content: 'line one\nline two' } }]);
+        assert.deepStrictEqual(board.writes(), [{ method: 'POST', path: '/api/work/notes', body: { content: 'line one\nline two', base: 'line one' } }]);
+    });
+
+    it('reads the notes again when someone typed in between, once', async () => {
+        const notes = ['line one', 'line one, typed on', 'typed on again'];
+        const board = (saves) => fakeBoard({
+            over: {
+                'GET /api/work/notes': () => ({ content: notes.shift() }),
+                'POST /api/work/notes': () => {
+                    if (saves.shift() === 409) throw new ToolError('The notes were changed somewhere else', 409);
+                    return { success: true };
+                }
+            }
+        });
+        const good = board([409, 200]);
+        assert.ok(!(await good.tools.call('write_notes', { mode: 'append', content: 'mine' })).isError);
+        assert.deepStrictEqual(good.writes().map(c => c.body.content), ['line one\nmine', 'line one, typed on\nmine']);
+
+        notes.push('a', 'b', 'c');
+        const busy = board([409, 409, 200]);
+        assert.strictEqual((await busy.tools.call('write_notes', { mode: 'append', content: 'mine' })).isError, true);
+        assert.strictEqual(busy.writes().length, 2);
+    });
+
+    it('gives a report without the board in it, unless asked', async () => {
+        const task = { id: 't1', title: 'Late', description: 'long words', epicName: 'Launch' };
+        const report = {
+            id: 'r1', title: 'Week 25', summary: { tldr: 'fine' }, notes: 'n',
+            activity: { completed: [task], created: [] }, content: { columns: [{ tasks: [task] }] }
+        };
+        const board = fakeBoard({ over: { 'GET /api/work/reports': [report, { id: 'old', title: 'No activity' }] } });
+        const get = async (args) => JSON.parse((await board.tools.call('get_report', args)).text);
+        assert.deepStrictEqual(await get({ id: 'r1' }), {
+            id: 'r1', title: 'Week 25', summary: { tldr: 'fine' }, notes: 'n',
+            activity: { completed: [{ id: 't1', title: 'Late', epic: 'Launch' }], created: [] }
+        });
+        assert.deepStrictEqual(await get({ id: 'r1', full: true }), report);
+        assert.deepStrictEqual(await get({ id: 'old' }), { id: 'old', title: 'No activity' });
     });
 
     it('refuses what cannot be deleted before making a copy', async () => {

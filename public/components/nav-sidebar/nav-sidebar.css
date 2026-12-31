@@ -141,11 +141,16 @@
     overflow: hidden;
     z-index: 99;
     transform: translateX(-110%);
-    transition: transform 0.25s ease;
+    /* Tab must not walk through a closed panel. Hidden once it has slid out,
+       visible at once when it opens. */
+    visibility: hidden;
+    transition: transform 0.25s ease, visibility 0s 0.25s;
 }
 
 :host(.--panelOpen) .navSidebar__slidePanel {
     transform: translateX(0);
+    visibility: visible;
+    transition: transform 0.25s ease;
 }
 
 /* Slotted content is styled via `.sidebar__section` in styles.css */

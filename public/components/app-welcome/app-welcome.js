@@ -23,10 +23,12 @@ class AppWelcome extends HTMLElement {
 
         const [html, css] = await AppWelcome.templateCache;
         this.shadowRoot.innerHTML = `<style>${css}</style>${html}`;
-        this._initDate();
+        this.refresh();
     }
 
-    _initDate() {
+    /** Shows today's date. app.js calls it again as an open page ages. */
+    refresh() {
+        if (!this.shadowRoot.childElementCount) return;   // template not loaded yet
         const now = new Date();
         const dateOptions = { year: 'numeric', month: 'long', day: 'numeric' };
         this.shadowRoot.querySelector('.appWelcome__date').textContent =

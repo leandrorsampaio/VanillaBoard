@@ -558,8 +558,10 @@ function createApp() {
     };
 
     /**
-     * Runs one request through the stack: body first, then every matching
-     * `use` in order, then the first matching route. Shared by listen() and
+     * Runs one request through the stack: every matching `use` in order, then
+     * the body, then the first matching route. The body comes after the
+     * middleware, which therefore never sees it: a request they refuse is
+     * answered without holding what it sent in memory. Shared by listen() and
      * fetch(), which differ only in how the request arrives.
      * @param {Object} req
      * @param {Object} res
@@ -567,11 +569,6 @@ function createApp() {
      */
     async function dispatch(req, res, readBody) {
         try {
-            if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
-                const rawRoute = rawPatterns.find(r => matchPattern(r.compiled, req.pathname) !== null);
-                await readBody({ raw: Boolean(rawRoute), maxBytes: rawRoute?.maxBytes });
-            }
-
             let matched = false;
             for (const entry of stack) {
                 if (res.writableEnded) return;
@@ -591,6 +588,10 @@ function createApp() {
 
                 req.params = params;
                 matched = true;
+                if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+                    const rawRoute = rawPatterns.find(r => matchPattern(r.compiled, req.pathname) !== null);
+                    await readBody({ raw: Boolean(rawRoute), maxBytes: rawRoute?.maxBytes });
+                }
                 await runChain(entry.handlers, req, res);
                 break;
             }

@@ -2,4 +2,9 @@
     <h3>Notes</h3>
     <span class="notes__status js-notesSaveStatus"></span>
 </div>
+<div class="notes__conflict js-notesConflict" role="alert" hidden>
+    <p class="notes__conflictText">These notes were changed somewhere else. Your text is not saved yet.</p>
+    <button type="button" class="notes__conflictBtn js-notesKeepBoth">Keep both</button>
+    <button type="button" class="notes__conflictBtn js-notesUseOther">Use the other text</button>
+</div>
 <textarea class="notes__textarea js-notesTextarea" placeholder="Type your notes here..."></textarea>

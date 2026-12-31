@@ -24,6 +24,8 @@ const ON_CLOUDFLARE = globalThis.navigator?.userAgent === 'Cloudflare-Workers';
 // (or a throwaway one) run from the same checkout; a `.data-folder` file keeps
 // the data outside the project. See resolveDataDir in lib/storage.js.
 const DATA_DIR = ON_CLOUDFLARE ? null : require('./lib/storage').resolveDataDir(__dirname);
+/** Whether a data folder was named but was not there at start: perhaps a drive that is not connected. */
+let dataFolderMissing = false;
 
 // The static files. On Cloudflare they come from the Static Assets binding,
 // addressed by URL path, so only the root is needed.
@@ -51,9 +53,13 @@ const {
     profileAttachmentBytes,
     removeTaskAttachments,
     moveTaskAttachments,
+    hasProfileAttachments,
     renameProfileAttachments,
     removeProfileAttachments
 } = require('./lib/attachments')({ DATA_DIR, generateId });
+
+// Which day it is for the reader, not for this machine.
+const { zoneOf, dayIn, isBareDay, deadlineMoment } = require('./lib/dates');
 
 // Keys of the two documents that belong to the install, not to a profile.
 const PROFILES_DOC = 'profiles';
@@ -99,27 +105,41 @@ const AI_REQUEST_TIMEOUT_MS = 120000;
 /**
  * A fetch that gives up rather than hanging forever.
  *
- * The timer is cleared as soon as the response *headers* arrive, not when the
- * body finishes — so this bounds "the provider never answered" without
- * aborting a stream that is legitimately still writing. That is the failure
- * actually seen: a local server accepting the connection and going quiet.
+ * The limit covers the whole answer, body included: a provider can also go
+ * quiet after its headers, and an open request holds up a backup import. A
+ * stream may legitimately write for longer, so there the limit is on silence:
+ * it starts again with every chunk.
  *
  * @param {string} url
  * @param {Object} options
+ * @param {{stream?: boolean}} [opts] - Whether the answer arrives as it is written.
  * @returns {Promise<Response>}
  */
-async function fetchWithTimeout(url, options = {}) {
+async function fetchWithTimeout(url, options = {}, { stream = false } = {}) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), AI_REQUEST_TIMEOUT_MS);
-    try {
-        return await fetch(url, { ...options, signal: controller.signal });
-    } catch (err) {
-        if (err.name === 'AbortError') {
-            throw new Error(`The provider did not respond within ${AI_REQUEST_TIMEOUT_MS / 1000}s`);
-        }
-        throw err;
-    } finally {
+    const giveUp = () => controller.abort(new Error(`The provider did not respond within ${AI_REQUEST_TIMEOUT_MS / 1000}s`));
+    let timer = setTimeout(giveUp, AI_REQUEST_TIMEOUT_MS);
+    const restart = () => {
         clearTimeout(timer);
+        timer = setTimeout(giveUp, AI_REQUEST_TIMEOUT_MS);
+    };
+    try {
+        const response = await fetch(url, { ...options, signal: controller.signal });
+        if (!response.body) {
+            clearTimeout(timer);
+            return response;
+        }
+        if (stream) restart();
+        return new Response(response.body.pipeThrough(new TransformStream({
+            transform(chunk, out) {
+                if (stream) restart();
+                out.enqueue(chunk);
+            },
+            flush: () => clearTimeout(timer)
+        })), response);
+    } catch (err) {
+        clearTimeout(timer);
+        throw err;
     }
 }
 
@@ -185,6 +205,30 @@ const PROFILE_LETTERS_REGEX = /^[A-Z]{1,3}$/;
 // Middleware
 app.use(express.json());
 
+/**
+ * What a page may load, on every response: this server's own files and nothing
+ * else, so text that slipped through unescaped can neither run nor call out,
+ * and no other site can show the board in a frame ('self' keeps the PDF
+ * preview). The hashes are the inline theme scripts of index.html and
+ * install.html; tests/unit/csp.test.js says when one needs updating.
+ */
+const CONTENT_SECURITY_POLICY = [
+    "default-src 'none'",
+    "script-src 'self' 'sha256-nYOi/rv0ZSfRlNbwHzVruNp49dIBVVhCngkefJljwYc=' 'sha256-Ys/frU5HaPGtXL8xKyci5RuNE38Vm6rAltBcYC3s6uQ='",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' blob:",
+    "connect-src 'self'",
+    "frame-src 'self'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'self'"
+].join('; ');
+
+app.use((req, res, next) => {
+    res.set('Content-Security-Policy', CONTENT_SECURITY_POLICY);
+    next();
+});
+
 // First run: with no storage there is nothing to serve. Pages go to the
 // installer and the API answers 503, all but the installer's own route. Once
 // installed, the installer page is gone.
@@ -214,23 +258,26 @@ app.use((req, res, next) => {
 
 /**
  * Rate limit configuration.
- * Generous limits since this is a local-only app.
+ * Generous limits since one person uses this: a page load is 7 to 15 requests,
+ * and typing notes saves up to twice a second. The AI limit is the strict one,
+ * because those calls can cost money.
  *
  * For tests: start the server with `RATE_LIMIT_DISABLED=1 node server.js`
  * to bypass the limiter entirely (headers are still emitted so header-presence
  * assertions keep working). The integration test suite trips the default
- * 30-writes/min budget otherwise.
+ * writes/min budget otherwise.
  */
 const RATE_LIMIT = {
     WINDOW_MS: 60 * 1000,    // 1 minute window
-    MAX_REQUESTS: 100,        // Max requests per window (read operations)
-    MAX_WRITES: 30            // Max write operations per window (POST/PUT/DELETE)
+    MAX_REQUESTS: 1200,       // Max requests of any kind per window
+    MAX_WRITES: 240,          // Max write operations per window (POST/PUT/DELETE)
+    MAX_AI_CALLS: 20          // Max calls to the AI provider per window
 };
 const RATE_LIMIT_DISABLED = process.env.RATE_LIMIT_DISABLED === '1';
 
 /**
  * In-memory store for rate limiting
- * Key: IP address, Value: { count, writeCount, windowStart }
+ * Key: IP address, plus ` mcp` for mcp.js; Value: { count, writeCount, aiCount, windowStart }
  */
 const rateLimitStore = new Map();
 let rateLimitSweptAt = Date.now();
@@ -245,9 +292,9 @@ let rateLimitSweptAt = Date.now();
 function sweepRateLimitStore(now) {
     if (now - rateLimitSweptAt < 5 * 60 * 1000) return;
     rateLimitSweptAt = now;
-    for (const [ip, data] of rateLimitStore.entries()) {
+    for (const [key, data] of rateLimitStore.entries()) {
         if (now - data.windowStart > RATE_LIMIT.WINDOW_MS * 2) {
-            rateLimitStore.delete(ip);
+            rateLimitStore.delete(key);
         }
     }
 }
@@ -256,30 +303,30 @@ function sweepRateLimitStore(now) {
  * Rate limiter middleware factory
  * @param {Object} options - Configuration options
  * @param {number} options.maxRequests - Maximum requests per window
- * @param {boolean} options.isWriteOperation - Whether this is a write operation
+ * @param {string} options.counter - Which count it adds to and checks:
+ *   `count`, `writeCount` or `aiCount`. Each is separate, so many writes never
+ *   use up the AI calls.
  * @returns {Function} Express middleware
  */
-function createRateLimiter({ maxRequests, isWriteOperation = false }) {
+function createRateLimiter({ maxRequests, counter }) {
     return (req, res, next) => {
         const ip = req.ip || req.connection.remoteAddress || 'unknown';
+        // mcp.js has a budget of its own, so a busy AI app cannot lock the
+        // browser out. Only this exact value: any other would be a way around
+        // the limit.
+        const key = req.headers['x-vanilla-board-client'] === 'mcp' ? `${ip} mcp` : ip;
         const now = Date.now();
         sweepRateLimitStore(now);
 
-        // Get or create entry for this IP
-        let entry = rateLimitStore.get(ip);
+        // Get or create the entry
+        let entry = rateLimitStore.get(key);
         if (!entry || now - entry.windowStart > RATE_LIMIT.WINDOW_MS) {
-            entry = { count: 0, writeCount: 0, windowStart: now };
-            rateLimitStore.set(ip, entry);
-        }
-
-        // Increment appropriate counter
-        entry.count++;
-        if (isWriteOperation) {
-            entry.writeCount++;
+            entry = { count: 0, writeCount: 0, aiCount: 0, windowStart: now };
+            rateLimitStore.set(key, entry);
         }
 
         // Check limits (unless explicitly disabled for tests)
-        const currentCount = isWriteOperation ? entry.writeCount : entry.count;
+        const currentCount = ++entry[counter];
         if (!RATE_LIMIT_DISABLED && currentCount > maxRequests) {
             const retryAfter = Math.ceil((entry.windowStart + RATE_LIMIT.WINDOW_MS - now) / 1000);
             res.set('Retry-After', retryAfter);
@@ -345,17 +392,22 @@ app.use((req, res, next) => {
     if (!ON_CLOUDFLARE && !isAllowedHost(req.headers.host)) {
         return res.status(403).json({ error: 'This address is not allowed. Add it to ALLOWED_HOSTS to use it.' });
     }
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && isFromAnotherSite(req)) {
+    // Reading the API from another site is refused too: the page could not see
+    // the answer, but it would use up the rate limit. A link may still open a
+    // download, and links to pages always work.
+    const isRead = ['GET', 'HEAD', 'OPTIONS'].includes(req.method)
+        && (!req.pathname.startsWith('/api/') || req.headers['sec-fetch-dest'] === 'document');
+    if (!isRead && isFromAnotherSite(req)) {
         return res.status(403).json({ error: 'Requests from another site are not allowed' });
     }
     next();
 });
 
 // Create rate limiters for different operation types
-const readLimiter = createRateLimiter({ maxRequests: RATE_LIMIT.MAX_REQUESTS });
-const writeLimiter = createRateLimiter({ maxRequests: RATE_LIMIT.MAX_WRITES, isWriteOperation: true });
-// Stricter rate limiter for AI chat calls (external API, expensive)
-const aiLimiter = createRateLimiter({ maxRequests: 10, isWriteOperation: true });
+const readLimiter = createRateLimiter({ maxRequests: RATE_LIMIT.MAX_REQUESTS, counter: 'count' });
+const writeLimiter = createRateLimiter({ maxRequests: RATE_LIMIT.MAX_WRITES, counter: 'writeCount' });
+// Stricter rate limiter for AI calls (external API, expensive)
+const aiLimiter = createRateLimiter({ maxRequests: RATE_LIMIT.MAX_AI_CALLS, counter: 'aiCount' });
 
 // Apply rate limiting to all API routes
 app.use('/api/', readLimiter);
@@ -484,6 +536,27 @@ function validateTaskInput(data, { requireTitle = false, validCategoryIds = null
     }
 
     return { valid: errors.length === 0, errors };
+}
+
+/** Missing, null, '' and false all mean "not set". */
+const sameValue = (a, b) => (a || null) === (b || null);
+
+/**
+ * The fields of a change that were changed somewhere else in the meantime.
+ *
+ * Values are compared, not a version number: edits to different fields never
+ * get in each other's way, and nothing extra has to be stored. A field that
+ * already holds the new value is fine — that is a save sent twice.
+ *
+ * @param {Object} task - As stored now
+ * @param {Object} changes - Field -> new value
+ * @param {Object} [base] - Field -> the value the change was made from
+ * @returns {string[]} Always empty without a `base`: such a change is always made
+ */
+function fieldsChangedSince(task, changes, base) {
+    if (!base || typeof base !== 'object') return [];
+    return Object.keys(changes).filter(field => Object.hasOwn(base, field)
+        && !sameValue(task[field], base[field]) && !sameValue(task[field], changes[field]));
 }
 
 /**
@@ -1048,6 +1121,10 @@ function validateProfileInput(data, { requireAll = false } = {}) {
  */
 const isSameAlias = (a, b) => a.toLowerCase() === b.toLowerCase();
 
+/** An alias no profile may get: /api/profiles/… is about the profiles themselves. */
+const RESERVED_ALIAS = 'profiles';
+const RESERVED_ALIAS_ERROR = 'A profile cannot be called "Profiles". Choose another name.';
+
 /**
  * Checks a new profile against the rules and the profiles that already exist.
  * Shared by POST /api/profiles and the installer.
@@ -1071,6 +1148,7 @@ function checkNewProfile(profiles, data) {
     if (!alias) {
         return { error: 'Profile name must contain at least one alphanumeric character' };
     }
+    if (alias === RESERVED_ALIAS) return { error: RESERVED_ALIAS_ERROR };
 
     // Check uniqueness
     const aliasTaken = profiles.find(p => isSameAlias(p.alias, alias));
@@ -1310,6 +1388,9 @@ app.put('/api/profiles/:id', writeLimiter, lockProfiles(async (req, res) => {
         if (!newAlias) {
             return res.status(400).json({ error: 'Profile name must contain at least one alphanumeric character' });
         }
+        if (newAlias !== oldAlias && newAlias === RESERVED_ALIAS) {
+            return res.status(400).json({ error: RESERVED_ALIAS_ERROR });
+        }
         const aliasTaken = newAlias !== oldAlias && others.find(p => isSameAlias(p.alias, newAlias));
         if (aliasTaken) {
             return res.status(400).json({ error: `A profile with alias "${aliasTaken.alias}" already exists` });
@@ -1322,6 +1403,10 @@ app.put('/api/profiles/:id', writeLimiter, lockProfiles(async (req, res) => {
         const lettersTaken = letters !== undefined && others.find(p => p.letters === letters.toUpperCase());
         if (lettersTaken) {
             return res.status(400).json({ error: `Letters "${letters.toUpperCase()}" are already used by profile "${lettersTaken.name}"` });
+        }
+        // The same alias in another case is the same folder on macOS and Windows.
+        if (!isSameAlias(oldAlias, newAlias) && await hasProfileAttachments(newAlias)) {
+            return res.status(400).json({ error: `The data folder still holds attached files of an earlier profile "${newAlias}". Choose another name.` });
         }
 
         // Only one profile can be default
@@ -1337,10 +1422,20 @@ app.put('/api/profiles/:id', writeLimiter, lockProfiles(async (req, res) => {
         if (newAlias !== oldAlias) {
             profile.alias = newAlias;
             await storage.renameProfile(oldAlias, newAlias);
-            await renameProfileAttachments(oldAlias, newAlias);
+            try {
+                await renameProfileAttachments(oldAlias, newAlias);
+                await writeDoc(PROFILES_DOC, profiles);
+            } catch (error) {
+                // Put it back: the profile list still has the old alias, and
+                // the board would open empty.
+                await storage.renameProfile(newAlias, oldAlias);
+                await renameProfileAttachments(newAlias, oldAlias);
+                throw error;
+            }
+        } else {
+            await writeDoc(PROFILES_DOC, profiles);
         }
 
-        await writeDoc(PROFILES_DOC, profiles);
         res.json(profiles[profileIndex]);
     } catch (error) {
         console.error('Error updating profile:', error);
@@ -1402,7 +1497,8 @@ app.get('/api/install', (req, res) => {
     res.json({
         installed: storage !== null,
         storage: storage ? storage.kind : null,
-        storageKinds: storageLayer.KINDS.map(id => ({ id, available: storageLayer.isAvailable(id) }))
+        storageKinds: storageLayer.KINDS.map(id => ({ id, available: storageLayer.isAvailable(id) })),
+        dataFolderMissing: storage === null && dataFolderMissing
     });
 });
 
@@ -1438,6 +1534,7 @@ app.post('/api/install', writeLimiter, async (req, res) => {
         storage = storageLayer.open(kind);
         const created = await createProfile([], { ...profile, alias: check.alias }, { isDefault: true });
         res.status(201).json({ alias: created.alias });
+        if (!ON_CLOUDFLARE) warnOfOtherServer();
     } catch (error) {
         console.error('Install failed:', error);
         // Undo, so the installer can run again: no record, no profiles
@@ -1514,12 +1611,33 @@ app.get('/api/backup', async (req, res) => {
 });
 
 /**
+ * Moves attached files along when a backup brings a profile back under the
+ * name it had before a rename: they are stored under the alias, and no backup
+ * holds them. Never replaces files, never fails the import it follows.
+ * @param {Array<Object>} before - The profiles before the import
+ * @param {Array<Object>} after - The profiles it brought
+ * @param {string[]} removed - Aliases no profile has any more
+ */
+async function followRenamedProfiles(before, after, removed) {
+    const aliasNow = new Map(after.map(p => [p.id, p.alias]));
+    for (const { id, alias } of before) {
+        const newAlias = aliasNow.get(id);
+        if (!newAlias || !removed.includes(alias)) continue;
+        try {
+            if (!(await hasProfileAttachments(newAlias))) await renameProfileAttachments(alias, newAlias);
+        } catch (error) {
+            console.warn(`Attached files of ${alias} could not be moved to ${newAlias}:`, error.message);
+        }
+    }
+}
+
+/**
  * Replaces everything in this install with a backup's text and answers the
  * request: what an import and a safety-copy restore share.
  * @param {Object} res
  * @param {string} text - The bundle, as JSON.
- * @param {Function} [beforeWrite] - Runs once nothing else is running, before
- *   anything is replaced. If it throws, nothing is.
+ * @param {Function} [beforeWrite] - Gets the bundle once nothing else is
+ *   running, before anything is replaced. If it throws, nothing is.
  */
 async function replaceInstall(res, text, beforeWrite) {
     // Two imports can both pass the gate before either closes it.
@@ -1547,7 +1665,8 @@ async function replaceInstall(res, text, beforeWrite) {
         }
         // "mywork" here and "myWork" in the backup are one folder on macOS and
         // Windows: replacing one with the other would delete what it wrote.
-        const current = (await readDoc(PROFILES_DOC, [])).map(p => p.alias);
+        const oldProfiles = await readDoc(PROFILES_DOC, []);
+        const current = oldProfiles.map(p => p.alias);
         for (const alias of check.aliases) {
             const clash = current.find(c => c !== alias && isSameAlias(c, alias));
             if (clash) {
@@ -1556,14 +1675,16 @@ async function replaceInstall(res, text, beforeWrite) {
         }
         if (beforeWrite) {
             try {
-                await beforeWrite();
+                await beforeWrite(bundle);
             } catch (error) {
                 console.error('Safety copy before a restore failed:', error);
                 return res.status(500).json({ error: 'Could not make a safety copy first; nothing was changed.' });
             }
         }
         try {
-            res.json(await backup.importBundle(storage, bundle));
+            const result = await backup.importBundle(storage, bundle);
+            await followRenamedProfiles(oldProfiles, bundle.documents[PROFILES_DOC], result.removed);
+            res.json(result);
         } catch (error) {
             console.error('Backup import failed:', error);
             res.status(500).json({
@@ -1619,7 +1740,14 @@ app.post('/api/backup/safety-copies/:name/restore', requireSafetyCopies, writeLi
         // Read before the new copy is made: making it may remove old ones.
         const text = await safetyCopies.read(req.params.name);
         if (text === null) return res.status(404).json({ error: 'Safety copy not found' });
-        await replaceInstall(res, text, makeSafetyCopy);
+        await replaceInstall(res, text, async (bundle) => {
+            await makeSafetyCopy();
+            // A copy undoes changes to the boards. The AI provider stays as it
+            // is now: a key deleted since must not come back into use.
+            const aiConfig = await readDoc(AI_CONFIG_DOC, null);
+            if (aiConfig) bundle.documents[AI_CONFIG_DOC] = aiConfig;
+            else delete bundle.documents[AI_CONFIG_DOC];
+        });
     } catch (error) {
         console.error('Error restoring a safety copy:', error);
         res.status(500).json({ error: 'Failed to restore the safety copy' });
@@ -1734,6 +1862,7 @@ app.post('/api/:profile/tasks', resolveProfile, writeLimiter, lockTasks(async (r
             snoozeUntil: req.body.snoozeUntil || null,
             points:      req.body.points != null ? Number(req.body.points) : null
         };
+        stampCompletion(newTask, null, req.columns);
 
         tasks.push(newTask);
         await writeDoc(req.profileDocs.tasks, tasks);
@@ -1764,7 +1893,12 @@ app.put('/api/:profile/tasks/:id', resolveProfile, writeLimiter, lockTasks(async
             return res.status(404).json({ error: 'Task not found' });
         }
 
-        const { title, description, priority, category, epicId } = req.body;
+        const { title, description, priority, category, epicId, base } = req.body;
+
+        const conflicts = fieldsChangedSince(tasks[taskIndex], req.body, base);
+        if (conflicts.length) {
+            return res.status(409).json({ error: 'The task was changed somewhere else', conflicts, task: tasks[taskIndex] });
+        }
 
         if (title !== undefined) tasks[taskIndex].title = title.trim();
         if (description !== undefined) tasks[taskIndex].description = description.trim();
@@ -1785,12 +1919,11 @@ app.put('/api/:profile/tasks/:id', resolveProfile, writeLimiter, lockTasks(async
             const newCategory = Number(category);
             const oldCategory = tasks[taskIndex].category || 1;
             if (newCategory !== oldCategory) {
-                const today = new Date().toISOString().split('T')[0];
                 const oldLabel = categoryLookup.get(oldCategory) || 'Non categorized';
                 const newLabel = categoryLookup.get(newCategory) || 'Non categorized';
                 if (!tasks[taskIndex].log) tasks[taskIndex].log = [];
                 tasks[taskIndex].log.push({
-                    date: today,
+                    date: new Date().toISOString(),
                     action: `Category changed from ${oldLabel} to ${newLabel}`
                 });
             }
@@ -2043,7 +2176,7 @@ app.post('/api/:profile/capture', resolveProfile, writeLimiter, lockTasks(async 
             epicId: null,
             status: targetColumn.id,
             position: 0,
-            log: [{ date: new Date().toISOString().split('T')[0], action: 'Captured' }],
+            log: [{ date: new Date().toISOString(), action: 'Captured' }],
             createdDate: new Date().toISOString(),
             deadline: null,
             snoozeUntil: null,
@@ -2095,9 +2228,10 @@ app.post('/api/:profile/tasks/:id/classify', resolveProfile, aiLimiter, async (r
 
         let task = tasks[taskIndex];
         const noteText = task.description || task.title;
+        const timeZone = zoneOf(req.body?.timeZone);
         const systemPrompt = buildClassifyPrompt({
             epics, categories, columns: req.columns,
-            today: new Date().toISOString().split('T')[0]
+            today: dayIn(new Date(), timeZone)
         });
 
         let toolInput;
@@ -2169,12 +2303,12 @@ app.post('/api/:profile/tasks/:id/classify', resolveProfile, aiLimiter, async (r
                 task.status = toolInput.columnId;
                 task.position = 0;
                 task.log.push({
-                    date: new Date().toISOString().split('T')[0],
+                    date: new Date().toISOString(),
                     action: `Filed into '${to.name}'${from ? ` from '${from.name}'` : ''}`
                 });
             }
-            if (typeof toolInput.deadline === 'string' && !isNaN(Date.parse(toolInput.deadline))) {
-                task.deadline = new Date(toolInput.deadline).toISOString();
+            if (typeof toolInput.deadline === 'string') {
+                task.deadline = deadlineMoment(toolInput.deadline, timeZone) || task.deadline;
             }
 
             task.needsFiling = false;
@@ -2213,15 +2347,15 @@ app.post('/api/:profile/tasks/:id/move', resolveProfile, writeLimiter, lockTasks
 
         // If moving to different column, add log entry
         if (newStatus && newStatus !== oldStatus) {
-            const today = new Date().toISOString().split('T')[0];
             const oldName = columnNameMap.get(oldStatus) || oldStatus;
             const newName = columnNameMap.get(newStatus) || newStatus;
             if (!task.log) task.log = []; // legacy/imported tasks may lack the field
             task.log.push({
-                date: today,
+                date: new Date().toISOString(),
                 action: `Moved from ${oldName} to ${newName}`
             });
             task.status = newStatus;
+            stampCompletion(task, oldStatus, req.columns);
         }
 
         // Update position
@@ -2250,44 +2384,50 @@ app.post('/api/:profile/tasks/:id/move', resolveProfile, writeLimiter, lockTasks
     }
 }));
 
-// POST generate report (snapshot only, no archiving)
 /**
- * When a task was finished, as an epoch ms, or null if it never was.
+ * Keeps `completedDate` in step with the column a task is in: set when it
+ * enters a done column (`hasArchive`), gone when it leaves for an open one.
  *
- * `archivedDate` is authoritative when present (recorded at archive time).
- * Older archived tasks predate that field, and tasks sitting in a done column
- * have not been archived at all, so both fall back to the newest log entry —
- * which for those is the move into the done column.
- *
- * @param {Object} task
- * @param {Set<string>} doneColumnIds - Columns that count as finished
- * @returns {number|null}
+ * @param {Object} task - Mutated in place; `status` is already the new column
+ * @param {string|null} oldStatus - The column it came from, null for a new task
+ * @param {Array<Object>} columns
  */
-function taskCompletedAt(task, doneColumnIds) {
-    if (task.archivedDate) {
-        const stamp = Date.parse(task.archivedDate);
-        if (!isNaN(stamp)) return { at: stamp, precision: 'exact' };
-    }
-    const isDone = task.status === 'archived' || doneColumnIds.has(task.status);
-    if (!isDone) return null;
+function stampCompletion(task, oldStatus, columns) {
+    const isDone = (id) => Boolean(columns.find(c => c.id === id)?.hasArchive);
+    if (!isDone(task.status)) delete task.completedDate;
+    else if (!task.completedDate || !isDone(oldStatus)) task.completedDate = new Date().toISOString();
+}
 
-    const stamps = (task.log || [])
-        .map(entry => Date.parse(entry.date))
-        .filter(n => !isNaN(n));
-    // Log entries are `YYYY-MM-DD` across the whole app, so this can only ever
-    // be resolved to a day — see the comparison in `inPeriod`.
-    return stamps.length ? { at: Math.max(...stamps), precision: 'day' } : null;
+/** The date of a task's newest log entry, as written; undefined when it has none. */
+function lastLogDate(task) {
+    return (task.log || []).map(entry => entry.date).filter(date => !isNaN(Date.parse(date))).pop();
 }
 
 /**
- * Start of the UTC day containing `stamp`.
+ * When a task was finished, as stored, or null if it is not finished.
  *
- * UTC, not local: log entries are written as `new Date().toISOString()` split
- * at the T, so they are **UTC** dates, and `Date.parse` reads them back as UTC
- * midnight. Flooring in local time mixes the two — east of Greenwich, local
- * midnight is *later* than the UTC midnight it is compared against, so work
- * logged that day is ruled out. This bites hardest in the small hours, when
- * the local and UTC dates differ.
+ * `completedDate` is the answer when it is there. Tasks finished up to 2.70
+ * lack it: archived ones have `archivedDate`, and the rest fall back to the
+ * newest log entry — for them that is the move into the done column.
+ *
+ * @param {Object} task
+ * @param {Set<string>} doneColumnIds - Columns that count as finished
+ * @returns {string|null} A moment, or a bare day from an old log entry
+ */
+function taskCompletedAt(task, doneColumnIds) {
+    const isArchived = task.status === 'archived';
+    if (!isArchived && !doneColumnIds.has(task.status)) return null;
+    return task.completedDate || (isArchived && task.archivedDate) || lastLogDate(task) || null;
+}
+
+/**
+ * Start of the UTC day containing `stamp`, for old log entries only.
+ *
+ * Up to 2.70 a log entry held a bare day: `new Date().toISOString()` split at
+ * the T, so a **UTC** day, which `Date.parse` reads back as UTC midnight.
+ * Flooring in local time mixes the two — east of Greenwich, local midnight is
+ * *later* than the UTC midnight it is compared against, so work logged that
+ * day is ruled out.
  */
 function startOfDayUtc(stamp) {
     const d = new Date(stamp);
@@ -2295,17 +2435,10 @@ function startOfDayUtc(stamp) {
     return d.getTime();
 }
 
-/** Newest activity on a task, for "did this move at all?" questions. */
-function taskLastActivityAt(task) {
-    const stamps = [task.createdDate, ...(task.log || []).map(e => e.date)]
-        .map(v => Date.parse(v))
-        .filter(n => !isNaN(n));
-    return stamps.length ? Math.max(...stamps) : 0;
-}
-
 /** Default reporting window when there is no previous report to measure from. */
 const DEFAULT_REPORT_PERIOD_DAYS = 7;
 
+// POST generate report (snapshot only, no archiving)
 app.post('/api/:profile/reports/generate', resolveProfile, writeLimiter, lockReports(async (req, res) => {
     try {
         const tasks = await readDoc(req.profileDocs.tasks, []);
@@ -2315,8 +2448,12 @@ app.post('/api/:profile/reports/generate', resolveProfile, writeLimiter, lockRep
         const categoryLookup = new Map(categories.map(c => [c.id, c.name]));
 
         const now = new Date();
-        const weekNumber = getWeekNumber(now);
-        const dateRange = formatDateRange(now);
+        // The title names the reader's week, which near midnight on Sunday is
+        // not always the server's.
+        const [year, month, day] = dayIn(now, zoneOf(req.body?.timeZone)).split('-').map(Number);
+        const today = new Date(year, month - 1, day);
+        const weekNumber = getWeekNumber(today);
+        const dateRange = formatDateRange(today);
 
         // Epic names are carried into the report so a summary can group by
         // silo later, even if the epic is renamed or deleted afterwards.
@@ -2357,21 +2494,17 @@ app.post('/api/:profile/reports/generate', resolveProfile, writeLimiter, lockRep
             : now.getTime() - DEFAULT_REPORT_PERIOD_DAYS * 86400000;
 
         const doneColumnIds = new Set(req.columns.filter(c => c.hasArchive).map(c => c.id));
-        const inPeriod = (stamp) => stamp !== null && !isNaN(stamp) && stamp >= periodStart && stamp <= now.getTime();
 
-        // A completion inferred from a log entry only has day resolution, so
-        // comparing it against an exact instant loses work: a report generated
-        // at 15:20 would rule out everything finished earlier the same day,
-        // because the log says only "2026-08-29" (i.e. midnight). Day-precision
-        // stamps are therefore measured against the start of the period's day.
+        // Moments are compared exactly. A bare day from an old log entry is
+        // not: a report generated at 15:20 would rule out everything finished
+        // earlier the same day, because the log says only "2026-08-29" (i.e.
+        // midnight). Those are measured against the start of the period's day.
         // Erring toward one duplicated item at a boundary is far better than
         // silently dropping a day of work from a report shown to a manager.
         const periodStartDay = startOfDayUtc(periodStart);
-        const completedInPeriod = (task) => {
-            const done = taskCompletedAt(task, doneColumnIds);
-            if (!done) return false;
-            const floor = done.precision === 'day' ? periodStartDay : periodStart;
-            return done.at >= floor && done.at <= now.getTime();
+        const inPeriod = (date) => {
+            const at = Date.parse(date);
+            return at >= (isBareDay(date) ? periodStartDay : periodStart) && at <= now.getTime();
         };
 
         // Finished work lives in two places: a done column (not archived yet)
@@ -2379,7 +2512,7 @@ app.post('/api/:profile/reports/generate', resolveProfile, writeLimiter, lockRep
         // silently vanishes from the report — which is what used to happen.
         const archivedTasks = await readDoc(req.profileDocs.archived, []);
         const completed = [...tasks, ...archivedTasks]
-            .filter(completedInPeriod)
+            .filter(t => inPeriod(taskCompletedAt(t, doneColumnIds)))
             .map(mapTask);
 
         const completedIds = new Set(completed.map(t => t.id));
@@ -2393,20 +2526,17 @@ app.post('/api/:profile/reports/generate', resolveProfile, writeLimiter, lockRep
             completed,
             // Moved during the period but not finished — the "in flight" story.
             advanced: openTasks
-                .filter(t => (t.log || []).some(e => {
-                    const at = Date.parse(e.date);   // day precision, as above
-                    return !isNaN(at) && at >= periodStartDay && at <= now.getTime();
-                }))
+                .filter(t => (t.log || []).some(e => inPeriod(e.date)))
                 .map(mapTask),
             created: openTasks
-                .filter(t => inPeriod(Date.parse(t.createdDate)))
+                .filter(t => inPeriod(t.createdDate))
                 .map(mapTask),
             // Things worth raising rather than reporting: overdue, or open and
             // untouched for the whole period.
             attention: openTasks
                 .filter(t =>
                     (t.deadline && Date.parse(t.deadline) < now.getTime()) ||
-                    taskLastActivityAt(t) < periodStartDay
+                    ![t.createdDate, ...(t.log || []).map(e => e.date)].some(inPeriod)
                 )
                 .map(mapTask)
         };
@@ -2470,14 +2600,15 @@ app.post('/api/:profile/tasks/archive', resolveProfile, writeLimiter, lockTasksA
         // is now 'archived'), and hardcoding 'done' breaks archive from other columns.
         const archivedIds = new Set(doneTasks.map(t => t.id));
         const archivedAt = new Date().toISOString();
+        const isDoneColumn = req.columns.find(c => c.id === targetColumnId)?.hasArchive;
         for (const task of doneTasks) {
+            // Finished before `completedDate` existed: keep the date a report
+            // has already used, or archiving would make it "completed" again.
+            if (isDoneColumn && !task.completedDate) task.completedDate = lastLogDate(task) || archivedAt;
             task.status = 'archived';
             // Store category name so it persists even if category is later deleted
             task.categoryName = categoryLookup.get(task.category || 1) || 'Non categorized';
-            // When it left the board. Reports need a completion timestamp, and
-            // inferring one from the last log entry is guesswork — that entry
-            // records the last *move*, which is usually but not always the
-            // moment the work finished.
+            // When it left the board, which is not when it was finished.
             task.archivedDate = archivedAt;
             archivedTasks.push(task);
         }
@@ -2574,11 +2705,14 @@ app.post('/api/:profile/archived/:id/restore', resolveProfile, writeLimiter, loc
         // Restore task: set status to first column, position 0
         task.status = firstColumn.id;
         task.position = 0;
+        // Open again: what archiving recorded no longer holds.
+        delete task.archivedDate;
+        delete task.categoryName;
+        stampCompletion(task, null, req.columns);
 
         // Add restore log entry
-        const today = new Date().toISOString().split('T')[0];
         if (!task.log) task.log = [];
-        task.log.push({ date: today, action: 'Restored to board' });
+        task.log.push({ date: new Date().toISOString(), action: 'Restored to board' });
 
         tasks.unshift(task);
 
@@ -2632,7 +2766,7 @@ app.post('/api/:profile/reports/:id/summarise', resolveProfile, aiLimiter, async
             readDoc(req.profileDocs.aiMemory, [])
         ]);
 
-        const systemPrompt = buildReportSummaryPrompt(report, epics, memories);
+        const systemPrompt = buildReportSummaryPrompt(report, epics, memories, zoneOf(req.body?.timeZone));
         const messages = [{ role: 'user', content: 'Summarise this period for my one-to-one.' }];
 
         let call;
@@ -2788,9 +2922,9 @@ app.get('/api/:profile/notes', resolveProfile, async (req, res) => {
 });
 
 // POST save notes
-app.post('/api/:profile/notes', resolveProfile, writeLimiter, async (req, res) => {
+app.post('/api/:profile/notes', resolveProfile, writeLimiter, locked(f => f.notes)(async (req, res) => {
     try {
-        const { content } = req.body;
+        const { content, base } = req.body;
 
         // Validate content length
         if (content !== undefined && typeof content === 'string' && content.length > VALIDATION.NOTES_MAX_LENGTH) {
@@ -2798,12 +2932,18 @@ app.post('/api/:profile/notes', resolveProfile, writeLimiter, async (req, res) =
         }
 
         const notes = { content: typeof content === 'string' ? content : '' };
+        // `base` is the text the change was made from. When the stored text is
+        // neither that nor the new one, saving would wipe someone else's words.
+        const stored = (await readDoc(req.profileDocs.notes, notes)).content;
+        if (base !== undefined && stored !== base && stored !== notes.content) {
+            return res.status(409).json({ error: 'The notes were changed somewhere else', content: stored });
+        }
         await writeDoc(req.profileDocs.notes, notes);
         res.json(notes);
     } catch (error) {
         res.status(500).json({ error: 'Failed to save notes' });
     }
-});
+}));
 
 // ===========================================
 // Epic API Routes
@@ -3202,7 +3342,6 @@ app.delete('/api/:profile/columns/:id', resolveProfile, writeLimiter, lockColumn
 
         // Move all tasks in the deleted column to the default column
         const tasks = await readDoc(req.profileDocs.tasks, []);
-        const today = new Date().toISOString().split('T')[0];
         let movedCount = 0;
 
         // Get max position in default column for appending
@@ -3217,9 +3356,10 @@ app.delete('/api/:profile/columns/:id', resolveProfile, writeLimiter, lockColumn
                 task.position = nextPosition++;
                 if (!task.log) task.log = [];
                 task.log.push({
-                    date: today,
+                    date: new Date().toISOString(),
                     action: `Column '${deletedColumn.name}' deleted – moved to '${defaultColumn.name}'`
                 });
+                stampCompletion(task, deletedColumn.id, columns);
                 movedCount++;
             }
         }
@@ -3286,10 +3426,12 @@ app.post('/api/:profile/categories', resolveProfile, writeLimiter, lockCategorie
             return res.status(400).json({ error: 'Category icon is required' });
         }
 
-        // Auto-increment ID
-        const maxId = categories.reduce((max, c) => Math.max(max, c.id), 0);
+        // The next free ID. Archived tasks keep the id of a deleted category,
+        // and must not turn up under a new one that got it again.
+        const archived = await readDoc(req.profileDocs.archived, []);
+        const usedIds = [...categories.map(c => c.id), ...archived.map(t => Number(t.category) || 0)];
         const newCategory = {
-            id: maxId + 1,
+            id: usedIds.reduce((max, id) => Math.max(max, id), 0) + 1,
             name: name.trim(),
             icon
         };
@@ -3435,7 +3577,9 @@ const {
     generateId,
     normaliseMemoryCategory,
     validateTaskInput,
-    validateMoveInput
+    validateMoveInput,
+    fieldsChangedSince,
+    stampCompletion
 });
 
 
@@ -3951,7 +4095,8 @@ if (RATE_LIMIT_DISABLED) {
                 skills: selectActiveSkills(skills, selectedSkillIds),
                 context: (req.query.page || req.query.taskId)
                     ? { page: req.query.page, taskId: req.query.taskId }
-                    : null
+                    : null,
+                timeZone: zoneOf(req.query.timeZone)
             });
             res.json({ prompt, chars: prompt.length });
         } catch (error) {
@@ -4029,8 +4174,11 @@ async function prepareAiChat(req) {
             skills: selectActiveSkills(skills, req.body.skillIds),
             // Untrusted client hint about where the user is; every field is
             // re-checked against real data before it reaches the prompt.
-            context: req.body.context || null
+            context: req.body.context || null,
+            timeZone: zoneOf(req.body.timeZone)
         }),
+        // The board as the model sees it: what its proposals are based on.
+        tasksSeen: tasks,
         // Read straight after the prompt build that set it.
         skippedSkillIds: getSkippedSkillIds(),
         // Three verbs: create new work, change existing work, remember a fact.
@@ -4046,7 +4194,7 @@ async function prepareAiChat(req) {
  * Shared by both chat routes.
  *
  * @param {Object} req
- * @param {{rawTasks: Array, toolCalls: Array, epics: Array, categories: Array}} input
+ * @param {{rawTasks: Array, toolCalls: Array, epics: Array, categories: Array, tasksSeen: Array}} input
  * @returns {Promise<{tasks: Array, proposals: Array, memories: Array}>}
  */
 /**
@@ -4076,14 +4224,15 @@ function describeToolOutcome(stored) {
     return sentence.charAt(0).toUpperCase() + sentence.slice(1) + '.';
 }
 
-async function persistAiToolOutput(req, { rawTasks, toolCalls, epics, categories }) {
+async function persistAiToolOutput(req, { rawTasks, toolCalls, epics, categories, tasksSeen = [] }) {
     const validEpicIds     = new Set(epics.map(e => e.id));
     const validCategoryIds = new Set(categories.map(c => c.id));
+    const timeZone = zoneOf(req.body.timeZone);
 
     // --- New tasks → AI staging ---
     const newStagedTasks = [];
-    for (const raw of (rawTasks || [])) {
-        const task = normaliseStagedTask(raw, generateId(), validEpicIds, validCategoryIds);
+    for (const raw of (Array.isArray(rawTasks) ? rawTasks : [])) {
+        const task = normaliseStagedTask(raw, generateId(), validEpicIds, validCategoryIds, timeZone);
         if (task) newStagedTasks.push(task);
     }
     if (newStagedTasks.length > 0) {
@@ -4106,9 +4255,20 @@ async function persistAiToolOutput(req, { rawTasks, toolCalls, epics, categories
                 validTaskIds: new Set(boardTasks.map(t => t.id)),
                 validColumnIds: new Set(req.columns.map(c => c.id)),
                 validEpicIds,
-                validCategoryIds
+                validCategoryIds,
+                timeZone
             }))
             .filter(Boolean);
+
+        // What the model was looking at, per field it changes. Taken from the
+        // tasks read before the call, so an edit made while it was thinking
+        // counts as newer too. applyProposal compares.
+        const seenById = new Map(tasksSeen.map(t => [t.id, t]));
+        for (const proposal of newProposals) {
+            const seen = seenById.get(proposal.taskId);
+            if (proposal.kind !== 'update' || !seen) continue;
+            proposal.base = Object.fromEntries(Object.keys(proposal.payload).map(field => [field, seen[field] ?? null]));
+        }
 
         if (newProposals.length > 0) {
             // Newest first, capped — an unbounded review list stops being
@@ -4894,7 +5054,6 @@ app.post('/api/:profile/ai/staged/:id/promote/backlog', resolveProfile, writeLim
             if (t.status === backlogCol.id) t.position += 1;
         }
 
-        const today = new Date().toISOString().split('T')[0];
         const newTask = {
             id:          generateId(),
             title:       stagedTask.title,
@@ -4906,7 +5065,7 @@ app.post('/api/:profile/ai/staged/:id/promote/backlog', resolveProfile, writeLim
             snoozeUntil: null,
             status:      backlogCol.id,
             position:    0,
-            log:         [{ date: today, action: 'Added from AI Staging' }],
+            log:         [{ date: new Date().toISOString(), action: 'Added from AI Staging' }],
             createdDate: new Date().toISOString()
         };
         // Promotion mints a new task id, so the attachment directory is
@@ -4944,7 +5103,6 @@ app.post('/api/:profile/ai/staged/:id/promote/board', resolveProfile, writeLimit
             if (t.status === firstCol.id) t.position += 1;
         }
 
-        const today = new Date().toISOString().split('T')[0];
         const newTask = {
             id:          generateId(),
             title:       stagedTask.title,
@@ -4956,7 +5114,7 @@ app.post('/api/:profile/ai/staged/:id/promote/board', resolveProfile, writeLimit
             snoozeUntil: null,
             status:      firstCol.id,
             position:    0,
-            log:         [{ date: today, action: 'Added from AI Staging' }],
+            log:         [{ date: new Date().toISOString(), action: 'Added from AI Staging' }],
             createdDate: new Date().toISOString()
         };
         // See the backlog promote route: the new id takes the files with it.
@@ -4986,19 +5144,19 @@ app.post('/api/:profile/ai/chat', resolveProfile, aiLimiter, async (req, res) =>
         const prep = await prepareAiChat(req);
         if (!prep.ok) return res.status(prep.status).json({ error: prep.error });
 
-        const { resolved, systemPrompt, tools, messages, epics, categories, skippedSkillIds } = prep;
+        const { resolved, systemPrompt, tools, messages, epics, categories, tasksSeen, skippedSkillIds } = prep;
 
-        let narrative, rawTasks, toolCalls, usage;
+        let narrative, rawTasks, toolCalls, usage, truncated;
         try {
             const call = resolved.providerMeta.format === 'anthropic'
                 ? await callAnthropicAi(resolved.apiKey, resolved.model, systemPrompt, messages, tools)
                 : await callOpenAiCompatibleAi(resolved.baseUrl, resolved.apiKey, resolved.model, systemPrompt, messages, tools);
-            ({ narrative, rawTasks, toolCalls, usage } = call);
+            ({ narrative, rawTasks, toolCalls, usage, truncated } = call);
         } catch (aiErr) {
             return res.status(502).json({ error: 'AI provider error: ' + aiErr.message });
         }
 
-        const stored = await persistAiToolOutput(req, { rawTasks, toolCalls, epics, categories });
+        const stored = await persistAiToolOutput(req, { rawTasks, toolCalls, epics, categories, tasksSeen });
 
         res.json({
             // `synthetic` tells the client this narrative is a receipt the
@@ -5010,6 +5168,7 @@ app.post('/api/:profile/ai/chat', resolveProfile, aiLimiter, async (req, res) =>
             proposals: stored.proposals,
             memories: stored.memories,
             skippedSkillIds: skippedSkillIds || [],
+            truncated,
             usage: usage || null
         });
     } catch (error) {
@@ -5028,7 +5187,7 @@ app.post('/api/:profile/ai/chat', resolveProfile, aiLimiter, async (req, res) =>
  *
  * Wire format (server-sent events):
  *   event: text   data: {"delta":"..."}   — narrative, token by token
- *   event: done   data: {tasks, proposals, memories, usage}
+ *   event: done   data: {tasks, proposals, memories, truncated, usage}
  *   event: error  data: {"error":"..."}
  *
  * Tool calls are NOT streamed: their arguments are only valid JSON once
@@ -5038,7 +5197,7 @@ app.post('/api/:profile/ai/chat/stream', resolveProfile, aiLimiter, async (req, 
     const prep = await prepareAiChat(req);
     if (!prep.ok) return res.status(prep.status).json({ error: prep.error });
 
-    const { resolved, systemPrompt, tools, messages, epics, categories, skippedSkillIds } = prep;
+    const { resolved, systemPrompt, tools, messages, epics, categories, tasksSeen, skippedSkillIds } = prep;
 
     res.set('Content-Type', 'text/event-stream; charset=utf-8');
     // no-cache and no-transform keep proxies from buffering the stream, which
@@ -5065,7 +5224,7 @@ app.post('/api/:profile/ai/chat/stream', resolveProfile, aiLimiter, async (req, 
         // rows land where the user will find them (the staging list, the
         // pending badge) even though no transcript turn explains them.
         const stored = await persistAiToolOutput(req, {
-            rawTasks: call.rawTasks, toolCalls: call.toolCalls, epics, categories
+            rawTasks: call.rawTasks, toolCalls: call.toolCalls, epics, categories, tasksSeen
         });
 
         // Nothing was streamed and the model only called tools — the client has
@@ -5080,6 +5239,7 @@ app.post('/api/:profile/ai/chat/stream', resolveProfile, aiLimiter, async (req, 
             tasks: stored.tasks,
             proposals: stored.proposals,
             memories: stored.memories,
+            truncated: call.truncated,
             usage: call.usage || null
         });
         res.end();
@@ -5243,7 +5403,13 @@ async function startServer() {
         }
     }
 
-    if (DATA_DIR !== path.join(__dirname, 'data')) console.log(`Data folder: ${DATA_DIR}`);
+    if (DATA_DIR !== path.join(__dirname, 'data')) {
+        console.log(`Data folder: ${DATA_DIR}`);
+        dataFolderMissing = await fs.access(DATA_DIR).then(() => false, () => true);
+        if (dataFolderMissing) {
+            console.warn('That folder does not exist. If your board is on a drive that is not connected, connect it and start again; installing makes a new, empty board there.');
+        }
+    }
     if (storage) {
         await ensureDefaultProfile();
     } else {
@@ -5259,7 +5425,27 @@ async function startServer() {
             ? `http://localhost:${PORT}`
             : `http://${HOST}:${PORT} (also reachable at http://localhost:${PORT})`;
         console.log(`Vanilla Board server running at ${url}`);
+        warnOfOtherServer();
     });
+}
+
+/**
+ * Prints a warning when another server seems to use this data folder: the
+ * locks that keep two saves apart live in one process, so with two servers
+ * one can overwrite the other. A warning only — the number noted by the last
+ * server may belong to some other program by now.
+ */
+async function warnOfOtherServer() {
+    const file = path.join(DATA_DIR, 'server.pid');
+    try {
+        const pid = Number(await fs.readFile(file, 'utf8').catch(() => ''));
+        if (pid > 0 && pid !== process.pid) {
+            let running = true;
+            try { process.kill(pid, 0); } catch (error) { running = error.code === 'EPERM'; }
+            if (running) console.warn(`Another server (process ${pid}) may be using this data folder. Run only one, or saved changes can be lost.`);
+        }
+        await fs.writeFile(file, String(process.pid));
+    } catch { /* no folder yet, or a read-only one: nothing to protect */ }
 }
 
 /**

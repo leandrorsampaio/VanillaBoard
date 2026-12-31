@@ -64,7 +64,7 @@ form.addEventListener('submit', async (event) => {
 });
 
 try {
-    const { storageKinds } = await fetchInstallApi();
+    const { storageKinds, dataFolderMissing } = await fetchInstallApi();
     // One kind on offer (Cloudflare): nothing to choose, and nothing on this machine.
     if (storageKinds.length === 1) {
         onlyKind = storageKinds[0].id;
@@ -76,6 +76,9 @@ try {
         const radio = form.querySelector(`input[name="storage"][value="${id}"]`);
         radio.disabled = true;
         radio.closest('label').querySelector('.js-unavailable').hidden = false;
+    }
+    if (dataFolderMissing) {
+        showErrors({ form: 'The data folder this board is set to use does not exist. If it is on a drive that is not connected, connect it and restart the server. Installing makes a new, empty board there.' });
     }
 } catch {
     // Unreachable server: submitting reports it.

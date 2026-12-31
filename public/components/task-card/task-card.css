@@ -257,9 +257,12 @@
 .taskCard__previewNote {
     color: var(--color-text-tertiary, #9ca3af);
     font-size: var(--text-small);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    /* A new description is shown in full: applying it replaces the old one. */
+    min-width: 0;
+    max-height: var(--size-surface-sm);
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
 }
 
 .taskCard__previewActions {

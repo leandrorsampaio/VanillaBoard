@@ -8,6 +8,8 @@
  *   backlog-edit    (bubbles, composed) — { detail: { taskId } }
  *   backlog-promote (bubbles, composed) — { detail: { taskId } }
  */
+import { toDate } from '../../js/utils.js';
+
 class BacklogRow extends HTMLElement {
     /** @type {Promise<[string, string]>|null} Cached fetch Promise for [html, css] */
     static templateCache = null;
@@ -81,7 +83,7 @@ class BacklogRow extends HTMLElement {
     _formatDate(dateStr) {
         if (!dateStr) return '';
         try {
-            return new Date(dateStr).toLocaleDateString('en-US', {
+            return toDate(dateStr).toLocaleDateString('en-US', {
                 month: 'short', day: 'numeric', year: 'numeric'
             });
         } catch {
@@ -143,8 +145,7 @@ class BacklogRow extends HTMLElement {
         // Created date
         const dateEl = this.shadowRoot.querySelector('.js-date');
         if (dateEl) {
-            const rawDate = task.createdDate ? task.createdDate.split('T')[0] : '';
-            dateEl.textContent = this._formatDate(rawDate);
+            dateEl.textContent = this._formatDate(task.createdDate);
         }
     }
 }

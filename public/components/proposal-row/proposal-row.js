@@ -14,7 +14,7 @@
  *   reject-proposal — { detail: { proposalId } }
  */
 
-import { escapeHtml } from '../../js/utils.js';
+import { escapeHtml, localDay } from '../../js/utils.js';
 
 /** Verb shown per proposal kind, and the modifier class that styles it. */
 const KIND_LABELS = {
@@ -116,8 +116,8 @@ class ProposalRow extends HTMLElement {
         if (field === 'epicId') return `${label} → ${this._meta.epicName || 'none'}`;
         if (field === 'category') return `${label} → ${this._meta.categoryName || value}`;
         if (field === 'priority') return value ? 'mark priority' : 'clear priority';
-        if (field === 'deadline') return value ? `${label} → ${String(value).split('T')[0]}` : 'clear deadline';
-        if (field === 'description') return 'rewrite description';
+        if (field === 'deadline') return value ? `${label} → ${localDay(value)}` : 'clear deadline';
+        if (field === 'description') return value ? `new description: "${value}"` : 'clear description';
         if (field === 'title') return `${label} → "${value}"`;
         return `${label} → ${value}`;
     }

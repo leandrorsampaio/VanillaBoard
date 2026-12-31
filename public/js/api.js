@@ -18,20 +18,59 @@ export function setApiBase(alias) {
 }
 
 /**
+ * Tells the page when its profile is gone from under it: renamed or deleted in
+ * another tab. app.js listens and shows where to go.
+ * @param {{error?: string}} body - The body of a failed answer
+ */
+export function reportMissingProfile(body) {
+    if (body.error === 'Profile not found') window.dispatchEvent(new CustomEvent('profile-missing'));
+}
+
+/**
  * Parses a fetch Response, throwing on non-2xx status (with the server's
  * error message when available). Used by the throwing-style wrappers so
  * callers' try/catch rollback paths actually fire on HTTP errors — without
  * this, a 400/429 resolves with the error body and silently corrupts state.
  * The { ok, error } wrappers below handle errors inline instead.
+ *
+ * The error also carries `status` and `body`: a 409 says what is stored now.
  * @param {Response} response
  * @returns {Promise<any>} Parsed JSON body
  */
 async function parseOrThrow(response) {
     if (!response.ok) {
         const body = await response.json().catch(() => ({}));
-        throw new Error(body.error || `Request failed (${response.status})`);
+        reportMissingProfile(body);
+        throw Object.assign(new Error(body.error || `Request failed (${response.status})`), { status: response.status, body });
     }
     return response.json();
+}
+
+/**
+ * fetch() for the { ok, error } wrappers, whose callers have no catch. An
+ * unreachable server, or an answer that is not JSON (a proxy's error page),
+ * comes back as a failed Response with a message to show.
+ * @param {string} url
+ * @param {RequestInit} [options]
+ * @returns {Promise<Response>}
+ */
+async function request(url, options) {
+    try {
+        const response = await fetch(url, options);
+        if (response.headers.get('content-type')?.includes('json')) return response;
+    } catch {
+        // Answered below, like an answer that is not JSON
+    }
+    return new Response(JSON.stringify({ error: 'Cannot reach the server' }), { status: 503 });
+}
+
+/**
+ * The reader's time zone, for requests where the AI needs to know which day
+ * it is or a deadline is read from text. The server may run in another zone.
+ * @returns {string} e.g. 'Europe/Berlin'
+ */
+function browserTimeZone() {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
 /**
@@ -107,9 +146,10 @@ export async function moveTaskApi(id, newStatus, newPosition) {
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
 export async function generateReportApi() {
-    const response = await fetch(`${apiBase}/reports/generate`, {
+    const response = await request(`${apiBase}/reports/generate`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ timeZone: browserTimeZone() })
     });
 
     if (!response.ok) {
@@ -127,7 +167,7 @@ export async function generateReportApi() {
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
 export async function archiveTasksApi(columnId) {
-    const response = await fetch(`${apiBase}/tasks/archive`, {
+    const response = await request(`${apiBase}/tasks/archive`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(columnId ? { columnId } : {})
@@ -157,7 +197,7 @@ export async function fetchArchivedTasksApi() {
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
 export async function restoreArchivedTaskApi(id) {
-    const response = await fetch(`${apiBase}/archived/${id}/restore`, {
+    const response = await request(`${apiBase}/archived/${id}/restore`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' }
     });
@@ -234,7 +274,7 @@ export async function fetchCategoriesApi() {
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
 export async function createCategoryApi(categoryData) {
-    const response = await fetch(`${apiBase}/categories`, {
+    const response = await request(`${apiBase}/categories`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(categoryData)
@@ -256,7 +296,7 @@ export async function createCategoryApi(categoryData) {
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
 export async function updateCategoryApi(id, categoryData) {
-    const response = await fetch(`${apiBase}/categories/${id}`, {
+    const response = await request(`${apiBase}/categories/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(categoryData)
@@ -277,7 +317,7 @@ export async function updateCategoryApi(id, categoryData) {
  * @returns {Promise<{ok: boolean, error?: string}>} Result object
  */
 export async function deleteCategoryApi(id) {
-    const response = await fetch(`${apiBase}/categories/${id}`, { method: 'DELETE' });
+    const response = await request(`${apiBase}/categories/${id}`, { method: 'DELETE' });
 
     if (!response.ok) {
         const error = await response.json();
@@ -306,7 +346,7 @@ export async function fetchEpicsApi() {
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
 export async function createEpicApi(epicData) {
-    const response = await fetch(`${apiBase}/epics`, {
+    const response = await request(`${apiBase}/epics`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(epicData)
@@ -328,7 +368,7 @@ export async function createEpicApi(epicData) {
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
 export async function updateEpicApi(id, epicData) {
-    const response = await fetch(`${apiBase}/epics/${id}`, {
+    const response = await request(`${apiBase}/epics/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(epicData)
@@ -349,7 +389,7 @@ export async function updateEpicApi(id, epicData) {
  * @returns {Promise<{ok: boolean, error?: string}>} Result object
  */
 export async function deleteEpicApi(id) {
-    const response = await fetch(`${apiBase}/epics/${id}`, { method: 'DELETE' });
+    const response = await request(`${apiBase}/epics/${id}`, { method: 'DELETE' });
 
     if (!response.ok) {
         const error = await response.json();
@@ -435,7 +475,7 @@ export async function fetchBackupApi() {
  * @returns {Promise<{ok: boolean, profiles?: number, error?: string}>}
  */
 export async function importBackupApi(text) {
-    const response = await fetch('/api/backup', {
+    const response = await request('/api/backup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: text
@@ -462,7 +502,7 @@ export async function fetchProfilesApi() {
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
 export async function createProfileApi(data) {
-    const response = await fetch('/api/profiles', {
+    const response = await request('/api/profiles', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
@@ -484,7 +524,7 @@ export async function createProfileApi(data) {
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
 export async function updateProfileApi(id, data) {
-    const response = await fetch(`/api/profiles/${id}`, {
+    const response = await request(`/api/profiles/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
@@ -505,7 +545,7 @@ export async function updateProfileApi(id, data) {
  * @returns {Promise<{ok: boolean, error?: string}>} Result object
  */
 export async function deleteProfileApi(id) {
-    const response = await fetch(`/api/profiles/${id}`, { method: 'DELETE' });
+    const response = await request(`/api/profiles/${id}`, { method: 'DELETE' });
 
     if (!response.ok) {
         const error = await response.json();
@@ -534,7 +574,7 @@ export async function fetchColumnsApi() {
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
 export async function createColumnApi(data) {
-    const response = await fetch(`${apiBase}/columns`, {
+    const response = await request(`${apiBase}/columns`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
@@ -555,7 +595,7 @@ export async function createColumnApi(data) {
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
 export async function updateColumnApi(id, data) {
-    const response = await fetch(`${apiBase}/columns/${id}`, {
+    const response = await request(`${apiBase}/columns/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
@@ -575,7 +615,7 @@ export async function updateColumnApi(id, data) {
  * @returns {Promise<{ok: boolean, data?: Array<Object>, error?: string}>} Result object
  */
 export async function reorderColumnsApi(columns) {
-    const response = await fetch(`${apiBase}/columns`, {
+    const response = await request(`${apiBase}/columns`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ columns })
@@ -595,7 +635,7 @@ export async function reorderColumnsApi(columns) {
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
 export async function deleteColumnApi(id) {
-    const response = await fetch(`${apiBase}/columns/${id}`, { method: 'DELETE' });
+    const response = await request(`${apiBase}/columns/${id}`, { method: 'DELETE' });
 
     if (!response.ok) {
         const error = await response.json();
@@ -624,7 +664,7 @@ export async function fetchAiConfigApi() {
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>}
  */
 export async function createAiConfigEntryApi(data) {
-    const response = await fetch('/api/ai/config/entries', {
+    const response = await request('/api/ai/config/entries', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
@@ -643,7 +683,7 @@ export async function createAiConfigEntryApi(data) {
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>}
  */
 export async function updateAiConfigEntryApi(id, data) {
-    const response = await fetch(`/api/ai/config/entries/${encodeURIComponent(id)}`, {
+    const response = await request(`/api/ai/config/entries/${encodeURIComponent(id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
@@ -661,7 +701,7 @@ export async function updateAiConfigEntryApi(id, data) {
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>}
  */
 export async function deleteAiConfigEntryApi(id) {
-    const response = await fetch(`/api/ai/config/entries/${encodeURIComponent(id)}`, {
+    const response = await request(`/api/ai/config/entries/${encodeURIComponent(id)}`, {
         method: 'DELETE'
     });
     if (!response.ok) {
@@ -677,7 +717,7 @@ export async function deleteAiConfigEntryApi(id) {
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>}
  */
 export async function setActiveAiConfigApi(configId) {
-    const response = await fetch('/api/ai/config/active', {
+    const response = await request('/api/ai/config/active', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ configId })
@@ -699,10 +739,10 @@ export async function setActiveAiConfigApi(configId) {
  * @returns {Promise<{ok: boolean, data?: { narrative: string, tasks: Array<Object> }, error?: string}>}
  */
 export async function sendAiChatApi(messages, context = null, skillIds = [], mode = 'chat') {
-    const response = await fetch(`${apiBase}/ai/chat`, {
+    const response = await request(`${apiBase}/ai/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages, context, skillIds, mode })
+        body: JSON.stringify({ messages, context, skillIds, mode, timeZone: browserTimeZone() })
     });
 
     if (!response.ok) {
@@ -734,7 +774,7 @@ export async function fetchStagedTasksApi() {
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>}
  */
 export async function createStagedTaskApi(data) {
-    const response = await fetch(`${apiBase}/ai/staged`, {
+    const response = await request(`${apiBase}/ai/staged`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
@@ -755,7 +795,7 @@ export async function createStagedTaskApi(data) {
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>}
  */
 export async function updateStagedTaskApi(id, data) {
-    const response = await fetch(`${apiBase}/ai/staged/${id}`, {
+    const response = await request(`${apiBase}/ai/staged/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
@@ -775,7 +815,7 @@ export async function updateStagedTaskApi(id, data) {
  * @returns {Promise<{ok: boolean, error?: string}>}
  */
 export async function deleteStagedTaskApi(id) {
-    const response = await fetch(`${apiBase}/ai/staged/${id}`, { method: 'DELETE' });
+    const response = await request(`${apiBase}/ai/staged/${id}`, { method: 'DELETE' });
 
     if (!response.ok) {
         const error = await response.json();
@@ -792,7 +832,7 @@ export async function deleteStagedTaskApi(id) {
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>}
  */
 export async function promoteToBacklogApi(id) {
-    const response = await fetch(`${apiBase}/ai/staged/${id}/promote/backlog`, {
+    const response = await request(`${apiBase}/ai/staged/${id}/promote/backlog`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' }
     });
@@ -811,7 +851,7 @@ export async function promoteToBacklogApi(id) {
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>}
  */
 export async function promoteToBoardApi(id) {
-    const response = await fetch(`${apiBase}/ai/staged/${id}/promote/board`, {
+    const response = await request(`${apiBase}/ai/staged/${id}/promote/board`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' }
     });
@@ -1093,7 +1133,7 @@ export async function classifyTaskApi(taskId) {
     const response = await fetch(`${apiBase}/tasks/${taskId}/classify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: '{}'
+        body: JSON.stringify({ timeZone: browserTimeZone() })
     });
     return parseOrThrow(response);
 }
@@ -1117,7 +1157,7 @@ export async function fetchProposalsApi() {
  * @returns {Promise<{ok: boolean, data?: Object, error?: string, stale?: boolean}>}
  */
 export async function applyProposalApi(proposalId) {
-    const response = await fetch(`${apiBase}/ai/proposals/${proposalId}/apply`, { method: 'POST' });
+    const response = await request(`${apiBase}/ai/proposals/${proposalId}/apply`, { method: 'POST' });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
         return { ok: false, error: body.error || 'Failed to apply', stale: response.status === 409 };
@@ -1223,7 +1263,7 @@ export async function sendAiChatStreamApi(messages, onDelta, context = null, ski
         response = await fetch(`${apiBase}/ai/chat/stream`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ messages, context, skillIds, mode })
+            body: JSON.stringify({ messages, context, skillIds, mode, timeZone: browserTimeZone() })
         });
     } catch {
         return { ok: false, error: 'Could not reach the server' };
@@ -1297,6 +1337,10 @@ export async function sendAiChatStreamApi(messages, onDelta, context = null, ski
  * @returns {Promise<{summarised: boolean, reason?: string, report: Object}>}
  */
 export async function summariseReportApi(reportId) {
-    const response = await fetch(`${apiBase}/reports/${reportId}/summarise`, { method: 'POST' });
+    const response = await fetch(`${apiBase}/reports/${reportId}/summarise`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ timeZone: browserTimeZone() })
+    });
     return parseOrThrow(response);
 }

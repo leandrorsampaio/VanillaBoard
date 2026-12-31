@@ -3,18 +3,21 @@
  */
 
 import { fetchArchivedTasksApi, fetchEpicsApi, fetchCategoriesApi, restoreArchivedTaskApi } from './api.js';
+import { toDate } from './utils.js';
 
 /**
  * Returns the completed date string for a task.
- * Uses the last log entry date, falling back to createdDate.
+ * Tasks archived before `completedDate` existed use the last log entry, and
+ * without a log the createdDate.
  * @param {Object} task
- * @returns {string} date string (YYYY-MM-DD or similar)
+ * @returns {string} A stored date; read it with toDate()
  */
 export function getCompletedDate(task) {
+    if (task.completedDate) return task.completedDate;
     if (task.log && task.log.length > 0) {
         return task.log[task.log.length - 1].date || '';
     }
-    return task.createdDate ? task.createdDate.split('T')[0] : '';
+    return task.createdDate || '';
 }
 
 /**
@@ -65,9 +68,9 @@ export function sortTasks(a, b, field, direction, epicMap, categoryMap) {
 
     let cmp;
     if (field === 'completedDate') {
-        cmp = new Date(aVal) - new Date(bVal);
+        cmp = toDate(aVal) - toDate(bVal);
     } else {
-        cmp = aVal < bVal ? -1 : aVal > bVal ? 1 : 0;
+        cmp = aVal.localeCompare(bVal, undefined, { sensitivity: 'base', numeric: true });
     }
 
     return direction === 'asc' ? cmp : -cmp;

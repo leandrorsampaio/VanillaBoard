@@ -25,6 +25,8 @@ import {
     promoteToBacklogApi, promoteToBoardApi, createTaskApi
 } from './api.js';
 import { openEditStagedTaskModal, openCloneStagedTaskModal } from './modals.js';
+import { flushPendingAttachments } from './attachments.js';
+import { onReturn } from './utils.js';
 import * as assistantChat from './assistant-chat.js';
 
 /**
@@ -305,7 +307,7 @@ export async function initBacklogPage(pageViewEl, { elements }) {
         openEditStagedTaskModal(task, elements, {
             onSave: async (data) => {
                 const res = await updateStagedTaskApi(task.id, data);
-                if (!res.ok) return toaster?.error(res.error || 'Failed to update');
+                if (!res.ok) throw new Error(res.error || 'Failed to update');
                 Object.assign(task, res.data);
                 renderStaged();
             }
@@ -316,14 +318,11 @@ export async function initBacklogPage(pageViewEl, { elements }) {
         const task = stagedTasks.find(t => t.id === e.detail.taskId);
         if (!task) return;
         openCloneStagedTaskModal(task, elements, {
-            onSave: async (data) => {
-                try {
-                    await createTaskApi({ ...data, status: backlogColumnId });
-                    await refreshBacklog();
-                    toaster?.success('Added to the backlog');
-                } catch (error) {
-                    toaster?.error(error.message || 'Failed to create task');
-                }
+            onSave: async (data, files) => {
+                const created = await createTaskApi({ ...data, status: backlogColumnId });
+                await flushPendingAttachments(created.id, files, elements);
+                await refreshBacklog();
+                toaster?.success('Added to the backlog');
             }
         });
     });
@@ -359,6 +358,12 @@ export async function initBacklogPage(pageViewEl, { elements }) {
             // The promotion succeeded; the list is just momentarily stale.
         }
     }
+
+    // Another tab or an AI app may have changed the list. An open dialog stays
+    // as it is: its save compares with what was there when it opened.
+    onReturn(() => {
+        if (!document.querySelector('modal-dialog[open]')) refreshBacklog();
+    });
 
     // Loaded after the page paints — staging must never delay the backlog.
     Promise.all([

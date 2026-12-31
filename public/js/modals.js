@@ -4,11 +4,12 @@
  */
 
 import { DEFAULT_CATEGORY_ID, DEFAULT_TASK_TITLE, STORY_POINTS, STORY_POINT_LABELS, STORY_POINTS_INFINITE } from './constants.js';
-import { escapeHtml, formatRelativeTime, toDatetimeLocalValue } from './utils.js';
+import { escapeHtml, formatRelativeTime, localDay, toDatetimeLocalValue } from './utils.js';
 import { tasks, editingTaskId, setEditingTaskId, createTasksSnapshot, restoreTasksFromSnapshot, replaceTask, generateTempId, removeTask, epics, setEpics, categories, setCategories, profiles, setProfiles, activeProfile, columns } from './state.js';
 import {
     openAttachmentsFor,
     takePendingFiles,
+    restorePendingFiles,
     flushPendingAttachments
 } from './attachments.js';
 import {
@@ -222,7 +223,7 @@ export function renderTaskLog(elements, log) {
 
     if (elements.taskLogList) {
         elements.taskLogList.innerHTML = [...entries].reverse().map(entry => `
-            <li><span class="taskForm__logDate">${escapeHtml(entry.date || '')}</span> ${escapeHtml(entry.action || '')}</li>
+            <li><span class="taskForm__logDate">${localDay(entry.date)}</span> ${escapeHtml(entry.action || '')}</li>
         `).join('');
     }
     const empty = document.querySelector('.js-taskLogEmpty');
@@ -239,6 +240,8 @@ export function renderTaskLog(elements, log) {
  * @param {Function} onSubmit - Form submit handler
  */
 export function openAddTaskModal(elements, onDelete, onSubmit) {
+    if (isFormBusy(elements)) return;
+    showFormNote('');
     setEditingTaskId(null);
     elements.taskForm.reset();
     elements.taskTitle.textContent = DEFAULT_TASK_TITLE;
@@ -277,8 +280,9 @@ export function openAddTaskModal(elements, onDelete, onSubmit) {
  */
 export function openEditModal(taskId, elements, onDelete, onSubmit, onClone, onSendToBacklog) {
     const task = tasks.find(t => t.id === taskId);
-    if (!task) return;
+    if (!task || isFormBusy(elements)) return;
 
+    showFormNote('');
     setEditingTaskId(taskId);
     elements.taskTitle.textContent = task.title;
     elements.taskDescription.value = task.description || '';
@@ -319,6 +323,7 @@ export function openEditModal(taskId, elements, onDelete, onSubmit, onClone, onS
     syncScheduleSummary(elements);
 
     renderTaskModalActions(true, elements, onDelete, onSubmit, onClone, onSendToBacklog);
+    opened = { values: readTaskForm(elements), task: { ...task }, columnId: task.status };
 
     elements.taskModal.open();
     // Not on a touch screen: see _focusInitial in modal-dialog.js.
@@ -336,10 +341,11 @@ export function openEditModal(taskId, elements, onDelete, onSubmit, onClone, onS
  */
 export function openCloneTaskModal(taskId, elements, onDelete, onSubmit) {
     const task = tasks.find(t => t.id === taskId);
-    if (!task) return;
+    if (!task || isFormBusy(elements)) return;
 
     // Close first so content updates are invisible during the transition
     elements.taskModal.close();
+    showFormNote('');
 
     setEditingTaskId(null);
     elements.taskForm.reset();
@@ -400,65 +406,64 @@ export function createTaskFormSubmitHandler(elements, renderColumn, renderAllCol
     return async function handleTaskFormSubmit(e) {
         e.preventDefault();
 
-        const title = elements.taskTitle.textContent.trim();
-        const description = elements.taskDescription.value.trim();
-        const priority = elements.taskPriority.checked;
-        const category = getSelectedCategory();
-        const epicId = getSelectedEpic();
-        const points = getSelectedPoints();
-        const columnId = getSelectedColumn();
-        const deadline    = elements.taskDeadline.value ? new Date(elements.taskDeadline.value).toISOString() : null;
-        const snoozeUntil = elements.taskSnooze.value   ? new Date(elements.taskSnooze.value).toISOString()   : null;
+        if (saving) return;
 
-        if (!title) {
+        const values = readTaskForm(elements);
+        const columnId = getSelectedColumn();
+
+        if (!values.title) {
             elements.toaster.warning('Title is required');
             return;
         }
 
-        // Grabbed before the modal closes, because closing clears the panel.
+        // Taken before the modal closes, because closing clears the panel.
         // Empty in edit mode — those uploads already happened inline.
         const pendingFiles = takePendingFiles();
 
+        setSaving(elements, true);
+
         if (editingTaskId) {
             // UPDATE: Optimistic UI with rollback
-            const previousTasks = createTasksSnapshot();
             const taskId = editingTaskId;
-            const previousColumnId = tasks.find(t => t.id === taskId)?.status;
+            // Only what was changed here, and what it was changed from: an edit
+            // made somewhere else is then kept, or refused with a 409.
+            const changes = Object.fromEntries(Object.entries(values).filter(([field, value]) => value !== opened.values[field]));
+            const base = Object.fromEntries(Object.keys(changes).map(field => [field, opened.task[field] ?? null]));
+            const current = tasks.find(t => t.id === taskId);
+            const previous = Object.fromEntries(Object.keys(changes).map(field => [field, current?.[field]]));
 
             // Optimistic update
-            updateTaskInState(taskId, { title, description, priority, category, epicId, points, deadline, snoozeUntil });
+            updateTaskInState(taskId, changes);
             renderAllColumns();
-            elements.taskModal.close();
 
             try {
-                const updatedTask = await updateTaskApi(taskId, { title, description, priority, category, epicId, points, deadline, snoozeUntil });
-                // Replace with server response (includes updated log, etc.)
-                updateTaskInState(taskId, updatedTask);
-                renderAllColumns();
-                // Its own request, after the save, so it lands in the task's log
-                // and has its own rollback.
-                if (moveTask && columnId && columnId !== previousColumnId) await moveTask(taskId, columnId, 0);
+                if (Object.keys(changes).length > 0) {
+                    // Replace with server response (includes updated log, etc.)
+                    updateTaskInState(taskId, await updateTaskApi(taskId, { ...changes, base }));
+                    renderAllColumns();
+                }
             } catch (error) {
-                // Rollback on failure
-                restoreTasksFromSnapshot(previousTasks);
+                // Only this task goes back: the others may have changed meanwhile
+                const newer = error.status === 409 ? error.body.task : null;
+                updateTaskInState(taskId, newer || previous);
                 renderAllColumns();
                 console.error('Error updating task:', error);
-                elements.toaster.error('Failed to update task. Changes have been reverted.');
+                // Now the newer text has been seen, saving again replaces it
+                if (newer) opened.task = newer;
+                keepFormOpen(elements, newer ? describeConflicts(error.body) : notSavedText(error));
+                return;
             }
+            closeAfterSave(elements);
+            // Its own request, after the save, so it lands in the task's log
+            // and has its own rollback.
+            if (moveTask && columnId && columnId !== opened.columnId) await moveTask(taskId, columnId, 0);
         } else {
             // CREATE: Optimistic UI with rollback
             const defaultColumnId = overrideColumnId || columnId || columns[0]?.id || 'todo';
             const tempId = generateTempId();
             const tempTask = {
                 id: tempId,
-                title,
-                description,
-                priority,
-                category,
-                epicId,
-                points,
-                deadline,
-                snoozeUntil,
+                ...values,
                 status: defaultColumnId,
                 position: 0, // Will be at top
                 log: [],
@@ -468,31 +473,158 @@ export function createTaskFormSubmitHandler(elements, renderColumn, renderAllCol
             // Optimistic add
             addTaskToState(tempTask);
             renderColumn(defaultColumnId);
-            elements.taskModal.close();
 
+            let newTask;
             try {
-                const newTask = await createTaskApi({ title, description, priority, category, epicId, points, deadline, snoozeUntil, status: defaultColumnId });
-                // Replace temp task with real one from server
-                replaceTask(tempId, newTask);
-                renderColumn(defaultColumnId);
-
-                // Files queued while the task had no id can be uploaded now.
-                // Deliberately after the card is on screen: the task is saved
-                // either way, and a slow upload shouldn't hold up the board.
-                if (pendingFiles.length > 0) {
-                    newTask.attachments = await flushPendingAttachments(newTask.id, pendingFiles, elements);
-                    updateTaskInState(newTask.id, { attachments: newTask.attachments });
-                    renderColumn(defaultColumnId);
-                }
+                newTask = await createTaskApi({ ...values, status: defaultColumnId });
             } catch (error) {
                 // Rollback on failure - remove temp task
                 removeTask(tempId);
                 renderColumn(defaultColumnId);
                 console.error('Error creating task:', error);
-                elements.toaster.error('Failed to create task. Changes have been reverted.');
+                keepFormOpen(elements, notSavedText(error), pendingFiles);
+                return;
+            }
+            // Replace temp task with real one from server
+            replaceTask(tempId, newTask);
+            // The list was loaded again while saving, without the temp task
+            if (!tasks.some(t => t.id === newTask.id)) addTaskToState(newTask);
+            renderColumn(defaultColumnId);
+            pendingFiles.push(...takePendingFiles());   // dropped while saving
+            closeAfterSave(elements);
+
+            // Files queued while the task had no id can be uploaded now.
+            // Deliberately after the card is on screen: the task is saved
+            // either way, and a slow upload shouldn't hold up the board.
+            if (pendingFiles.length > 0) {
+                newTask.attachments = await flushPendingAttachments(newTask.id, pendingFiles, elements);
+                updateTaskInState(newTask.id, { attachments: newTask.attachments });
+                renderColumn(defaultColumnId);
             }
         }
     };
+}
+
+// ==========================================
+// Saving the task form
+//
+// The card changes at once, but the dialog closes only when the server has
+// answered. Whatever goes wrong, the words are still there.
+// ==========================================
+
+/**
+ * What the edit form was opened with: the values it showed, and the task they
+ * came from. Kept from the moment of opening. Read at saving time, a reload in
+ * between would hide a change made somewhere else.
+ * @type {{values: Object, task: Object, columnId: string}|null}
+ */
+let opened = null;
+
+/** True while a save is on its way. */
+let saving = false;
+
+/** Names of the task fields, for a message. */
+const FIELD_NAMES = {
+    title: 'Title', description: 'Description', priority: 'Priority', category: 'Category',
+    epicId: 'Epic', points: 'Size', deadline: 'Deadline', snoozeUntil: 'Snooze'
+};
+
+/** @returns {Object} The form's fields, as the API takes them. */
+function readTaskForm(elements) {
+    const isoOrNull = (value) => (value ? new Date(value).toISOString() : null);
+    return {
+        title: elements.taskTitle.textContent.trim(),
+        description: elements.taskDescription.value.trim(),
+        priority: elements.taskPriority.checked,
+        category: getSelectedCategory(),
+        epicId: getSelectedEpic(),
+        points: getSelectedPoints(),
+        deadline: isoOrNull(elements.taskDeadline.value),
+        snoozeUntil: isoOrNull(elements.taskSnooze.value)
+    };
+}
+
+/**
+ * Freezes the form while a save is on its way: words typed into it now would
+ * be in neither the saved task nor the closed dialog.
+ */
+function setSaving(elements, isSaving) {
+    saving = isSaving;
+    elements.taskForm.inert = isSaving;
+    elements.taskTitle.inert = isSaving;
+    const saveBtn = elements.taskModalActions.querySelector('[type="submit"]');
+    if (isSaving) {
+        showFormNote('');
+        saveBtn.dataset.label = saveBtn.getAttribute('label');
+        saveBtn.setAttribute('label', 'Saving…');
+    } else {
+        saveBtn.setAttribute('label', saveBtn.dataset.label);
+    }
+}
+
+/**
+ * The dialog has one form. Until its save is answered it may have to come back
+ * with the words in it, so nothing else may use it.
+ * @returns {boolean} true when the caller has to stop
+ */
+function isFormBusy(elements) {
+    if (saving) elements.toaster.info('Still saving the last task. Try again in a moment.');
+    return saving;
+}
+
+function closeAfterSave(elements) {
+    setSaving(elements, false);
+    elements.taskModal.close();
+}
+
+/**
+ * After a failed save: the form stays, or comes back when it was closed
+ * meanwhile, with everything in it and the reason above it.
+ * @param {Object} elements
+ * @param {string} reason
+ * @param {Array<File>} [files] - Files that were waiting for the save
+ */
+function keepFormOpen(elements, reason, files = []) {
+    setSaving(elements, false);
+    if (!elements.taskModal.hasAttribute('open')) elements.taskModal.open();
+    restorePendingFiles(files);
+    showFormNote(reason);
+    // No toast on top of the note: it would cover the Save button.
+    elements.taskModalActions.querySelector('[type="submit"]').focus();
+}
+
+/** Shows a message above the form; an empty one hides it. */
+function showFormNote(text) {
+    const note = document.querySelector('.js-taskFormNote');
+    note.textContent = text;
+    note.hidden = !text;
+    if (text) note.scrollIntoView({ block: 'nearest' });
+}
+
+/** @returns {string} Why a save failed, in the server's words when it answered. */
+function notSavedText(error) {
+    const reason = error instanceof TypeError ? 'The server does not answer' : error.message;
+    return `Not saved. ${reason.replace(/\.$/, '')}. Your text is still here.`;
+}
+
+/** @returns {string} What a field holds, for a message. */
+function describeFieldValue(field, value) {
+    if (field === 'priority') return value ? 'yes' : 'no';
+    if (field === 'epicId') return epics.find(e => e.id === value)?.name || 'none';
+    if (field === 'category') return categories.find(c => c.id === (value || DEFAULT_CATEGORY_ID))?.name || 'none';
+    if ((field === 'deadline' || field === 'snoozeUntil') && value) return new Date(value).toLocaleString();
+    return value ? String(value) : 'empty';
+}
+
+/**
+ * @param {{conflicts: string[], task: Object}} answer - The body of a 409
+ * @returns {string}
+ */
+function describeConflicts({ conflicts, task }) {
+    return [
+        'Not saved. This task was changed somewhere else. Your version is still in the form: save again to use it. The other version says:',
+        ...conflicts.map(field => `${FIELD_NAMES[field]}: ${describeFieldValue(field, task[field])}`)
+    ].join('\n\n');
 }
 
 /** @type {Object|null} Cached refs to the shared confirmation modal. Looked up
@@ -715,7 +847,7 @@ export function renderReportSummary(report) {
     }
 
     const period = report.period
-        ? `${report.period.start.split('T')[0]} → ${report.period.end.split('T')[0]}`
+        ? `${localDay(report.period.start)} → ${localDay(report.period.end)}`
         : '';
 
     const silosHtml = summary.silos.map(silo => `
@@ -793,7 +925,7 @@ export function renderReportSection(title, taskList) {
                     const epicLabel = epicName ? ` | ${escapeHtml(epicName)}` : '';
                     return `
                     <div class="reportDetail__task">
-                        <div class="reportDetail__taskId">[${task.id.substring(0, 8)}${epicLabel}]</div>
+                        <div class="reportDetail__taskId">[${escapeHtml(task.id.substring(0, 8))}${epicLabel}]</div>
                         <div class="reportDetail__taskTitle">${escapeHtml(task.title)}</div>
                         ${task.description ? `<div class="reportDetail__taskDesc">Description: ${escapeHtml(task.description)}</div>` : ''}
                     </div>
@@ -952,9 +1084,12 @@ export function getSelectedEpic() {
  * @param {Object} stagedTask
  * @param {Object} elements
  * @param {string} titlePrefix - Prefix to prepend to task title (e.g. "(Clone) ")
- * @param {Function} onSave - Called with { title, description, priority, epicId, category, deadline }
+ * @param {Function} onSave - Called with ({ title, description, priority, epicId, points,
+ *        category, deadline }, files). Rejects when nothing was saved: the form then stays open
  */
 function _openStagedTaskForm(stagedTask, elements, titlePrefix, onSave) {
+    if (isFormBusy(elements)) return;
+    showFormNote('');
     setEditingTaskId(null);
     elements.taskForm.reset();
 
@@ -1017,21 +1152,21 @@ function _openStagedTaskForm(stagedTask, elements, titlePrefix, onSave) {
         elements.taskModal.close();
     }
 
-    elements.taskForm.onsubmit = (e) => {
+    elements.taskForm.onsubmit = async (e) => {
         e.preventDefault();
+        if (saving) return;
+        const files = takePendingFiles();
+        const { snoozeUntil, ...values } = readTaskForm(elements);   // a staged task has no snooze
+        setSaving(elements, true);
+        try {
+            await onSave(values, files);
+        } catch (error) {
+            console.error('Error saving staged task:', error);
+            keepFormOpen(elements, notSavedText(error), files);
+            return;
+        }
         cleanup();
-        onSave({
-            title:       elements.taskTitle.textContent.trim(),
-            description: elements.taskDescription.value,
-            priority:    elements.taskPriority.checked,
-            epicId:      getSelectedEpic(),
-            points:      getSelectedPoints(),
-            category:    getSelectedCategory(),
-            deadline:    elements.taskDeadline.value
-                ? new Date(elements.taskDeadline.value).toISOString()
-                : null
-        });
-        elements.taskModal.close();
+        closeAfterSave(elements);
     };
 
     cancelBtn.addEventListener('click', onCancel);

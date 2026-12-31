@@ -32,7 +32,8 @@ async function api(method, path, body) {
     try {
         response = await fetch(BASE + path, {
             method,
-            headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+            // Named, so the board counts these requests apart from the browser's.
+            headers: { 'X-Vanilla-Board-Client': 'mcp', ...(body !== undefined && { 'Content-Type': 'application/json' }) },
             body: body === undefined ? undefined : JSON.stringify(body),
             signal: AbortSignal.timeout(TIMEOUT_MS)
         });
@@ -72,12 +73,26 @@ function main() {
     // One message at a time, so two changes never cross. The process ends by
     // itself once stdin has closed and the queue is empty.
     let queue = Promise.resolve();
+    /** The messages not answered yet, by request id, so one can be cancelled. */
+    const open = new Map();
     const receive = (raw) => {
         if (!raw.trim()) return;
+        let message;
+        try { message = JSON.parse(raw); } catch { /* protocol.line answers it */ }
+        if (message?.method === 'notifications/cancelled') {
+            const request = open.get(message.params?.requestId);
+            if (request) request.cancelled = true;
+            return;
+        }
+        const request = { cancelled: false };
+        open.set(message?.id, request);
         queue = queue.then(async () => {
-            const reply = await protocol.line(raw);
+            // Cancelled while it waited: not run. One already running is
+            // finished, but not answered.
+            const reply = request.cancelled ? null : await protocol.line(raw);
+            open.delete(message?.id);
             // U+2028 and U+2029 are line breaks to some readers.
-            if (reply) process.stdout.write(JSON.stringify(reply).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029') + '\n');
+            if (reply && !request.cancelled) process.stdout.write(JSON.stringify(reply).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029') + '\n');
         }).catch(error => console.error(error));
     };
 
