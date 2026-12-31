@@ -26,7 +26,7 @@
 /* Navigation links */
 .navSidebar__nav {
     flex: 1;
-    padding: var(--space-12) var(--space-6);
+    padding: var(--space-12) var(--space-8);
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
@@ -48,7 +48,7 @@
     height: var(--control-height-md, 36px);
     border: none;
     background: transparent;
-    border-radius: var(--radius-md, 6px);
+    border-radius: var(--radius-md);
     color: var(--color-text-tertiary, #9ca3af);
     text-decoration: none;
     transition: background 0.15s ease, color 0.15s ease;
@@ -71,13 +71,13 @@
     left: calc(100% + 8px);
     top: 50%;
     transform: translateY(-50%);
-    padding: var(--space-4) var(--space-10);
+    padding: var(--space-4) var(--space-12);
     background: var(--color-bg-inverse);
     color: var(--color-text-inverse);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-medium);
     font-family: var(--font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
-    border-radius: var(--radius-sm, 4px);
+    border-radius: var(--radius-sm);
     white-space: nowrap;
     pointer-events: none;
     opacity: 0;
@@ -95,7 +95,7 @@
    Footer — config button + submenu
    ========================================== */
 .navSidebar__footer {
-    padding: var(--space-6);
+    padding: var(--space-8);
     border-top: 1px solid var(--color-border, #e5e7eb);
     position: relative;
 }
@@ -219,9 +219,14 @@
         padding: 0;
         background: none;
         color: inherit;
-        font-size: var(--text-xs, 10px);
+        font-size: var(--text-tab);
         opacity: 1;
         visibility: visible;
+    }
+
+    /* Notes cover the page, so only their own name is lit. */
+    :host(.--panelOpen) .js-navItem.--active {
+        color: var(--color-text-secondary, #4b5563);
     }
 
     .navSidebar__slidePanel {

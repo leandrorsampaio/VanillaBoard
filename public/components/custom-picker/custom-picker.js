@@ -100,17 +100,17 @@ class CustomPicker extends HTMLElement {
                 .customPicker__trigger {
                     display: inline-flex;
                     align-items: center;
-                    gap: 8px;
+                    gap: var(--space-8);
                     /* Same control-height scale as .btn and text fields, so a
                        picker lines up with whatever sits beside it. */
                     box-sizing: border-box;
                     height: var(--control-height-md, 36px);
-                    padding: 0 var(--space-12, 12px);
+                    padding: 0 var(--space-12);
                     border: 1px solid var(--color-border, #e5e7eb);
-                    border-radius: var(--radius-md, 6px);
+                    border-radius: var(--radius-md);
                     background-color: var(--color-bg-primary, #ffffff);
                     color: var(--color-text-primary, #111827);
-                    font-size: 14px;
+                    font-size: var(--text-body);
                     font-family: inherit;
                     cursor: pointer;
                     transition: border-color 0.15s, box-shadow 0.15s;
@@ -120,17 +120,22 @@ class CustomPicker extends HTMLElement {
                 }
                 :host([size="compact"]) .customPicker__trigger {
                     height: var(--control-height-sm, 28px);
-                    padding: 0 10px;
-                    font-size: 11px;
+                    padding: 0 var(--space-12);
+                    font-size: var(--text-small);
                     font-weight: 600;
                     min-width: auto;
-                    border-radius: var(--radius-sm, 4px);
+                    border-radius: var(--radius-sm);
                     border: none;
                     background-color: transparent;
                     color: var(--color-text-tertiary, #9ca3af);
                 }
                 .customPicker__trigger:hover {
                     border-color: var(--color-text-tertiary, #9ca3af);
+                }
+                @media (max-width: 720px) {
+                    :host([size="compact"]) .customPicker__trigger {
+                        padding: 0 var(--space-8);
+                    }
                 }
                 :host([size="compact"]) .customPicker__trigger:hover {
                     background: var(--color-bg-tertiary, #f3f4f6);
@@ -148,7 +153,7 @@ class CustomPicker extends HTMLElement {
                 .customPicker__triggerSwatch {
                     width: 16px;
                     height: 16px;
-                    border-radius: 50%;
+                    border-radius: var(--radius-pill);
                     flex-shrink: 0;
                     box-shadow: inset 0 0 0 1px var(--epic-ring);
                 }
@@ -159,7 +164,7 @@ class CustomPicker extends HTMLElement {
                 .customPicker__triggerDot {
                     width: 10px;
                     height: 10px;
-                    border-radius: 50%;
+                    border-radius: var(--radius-pill);
                     flex-shrink: 0;
                     box-shadow: inset 0 0 0 1px var(--epic-ring);
                 }
@@ -177,7 +182,7 @@ class CustomPicker extends HTMLElement {
                     color: var(--color-text-tertiary, #9ca3af);
                 }
                 .customPicker__chevron {
-                    font-size: 10px;
+                    font-size: var(--text-small);
                     color: var(--color-text-tertiary, #9ca3af);
                     flex-shrink: 0;
                     transition: transform 0.15s;
@@ -187,14 +192,15 @@ class CustomPicker extends HTMLElement {
                 }
                 .customPicker__panel {
                     position: absolute;
-                    top: calc(100% + 6px);
-                    left: 0;
+                    top: calc(100% + var(--space-4));
+                    left: var(--picker-menu-left, 0);
+                    right: var(--picker-menu-right, auto);
                     z-index: 200;
                     background: var(--color-bg-primary, #ffffff);
                     border: 1px solid var(--color-border, #e5e7eb);
-                    border-radius: var(--radius-lg, 8px);
+                    border-radius: var(--radius-lg);
                     box-shadow: var(--shadow-md, 0 4px 12px rgba(var(--color-shadow-rgb),0.1));
-                    padding: 12px;
+                    padding: var(--space-12);
                     opacity: 0;
                     visibility: hidden;
                     transform: translateY(-8px);
@@ -209,7 +215,7 @@ class CustomPicker extends HTMLElement {
                 .customPicker__grid {
                     display: grid;
                     grid-template-columns: repeat(${columns}, 1fr);
-                    gap: 6px;
+                    gap: var(--space-8);
                 }
                 /* Color mode cells */
                 .customPicker__cell {
@@ -219,14 +225,14 @@ class CustomPicker extends HTMLElement {
                     cursor: pointer;
                     border: none;
                     background: none;
-                    padding: 4px;
-                    border-radius: 8px;
+                    padding: var(--space-4);
+                    border-radius: var(--radius-lg);
                     transition: transform 0.15s, background-color 0.15s;
                     position: relative;
                 }
                 .customPicker__cell:hover:not(.--disabled) {
                     transform: scale(1.15);
-                    background-color: rgba(var(--color-shadow-rgb),0.04);
+                    background-color: var(--color-bg-tertiary);
                 }
                 .customPicker__cell.--selected {
                     background-color: rgba(var(--color-accent-primary-rgb),0.08);
@@ -239,7 +245,7 @@ class CustomPicker extends HTMLElement {
                 .customPicker__swatch {
                     width: 32px;
                     height: 32px;
-                    border-radius: 50%;
+                    border-radius: var(--radius-pill);
                     transition: box-shadow 0.15s;
                     box-shadow: inset 0 0 0 1px var(--epic-ring);
                 }
@@ -250,13 +256,13 @@ class CustomPicker extends HTMLElement {
                 .customPicker__cell.--icon {
                     width: 40px;
                     height: 40px;
-                    border-radius: 8px;
+                    border-radius: var(--radius-lg);
                 }
                 .customPicker__cell.--icon.--selected {
                     background-color: rgba(var(--color-accent-primary-rgb),0.1);
                 }
                 .customPicker__cell.--icon:hover:not(.--disabled) {
-                    background-color: rgba(var(--color-shadow-rgb),0.06);
+                    background-color: var(--color-bg-tertiary);
                 }
                 /* Tooltip */
                 .customPicker__cell::after {
@@ -267,9 +273,9 @@ class CustomPicker extends HTMLElement {
                     transform: translateX(-50%);
                     background: var(--color-bg-inverse);
                     color: var(--color-text-inverse);
-                    font-size: 11px;
-                    padding: 4px 8px;
-                    border-radius: 6px;
+                    font-size: var(--text-small);
+                    padding: var(--space-4) var(--space-8);
+                    border-radius: var(--radius-md);
                     white-space: nowrap;
                     pointer-events: none;
                     opacity: 0;
@@ -290,15 +296,15 @@ class CustomPicker extends HTMLElement {
                 .customPicker__listItem {
                     display: flex;
                     align-items: center;
-                    gap: 10px;
+                    gap: var(--space-8);
                     min-height: var(--control-height-sm, 28px);
-                    padding: 8px 12px;
+                    padding: var(--space-8) var(--space-12);
                     border: none;
                     background: none;
-                    border-radius: var(--radius-sm, 4px);
+                    border-radius: var(--radius-sm);
                     cursor: pointer;
                     font-family: inherit;
-                    font-size: 13px;
+                    font-size: var(--text-body);
                     color: var(--color-text-primary, #111827);
                     transition: background-color 0.15s;
                     text-align: left;
@@ -318,7 +324,7 @@ class CustomPicker extends HTMLElement {
                 .customPicker__listDot {
                     width: 10px;
                     height: 10px;
-                    border-radius: 50%;
+                    border-radius: var(--radius-pill);
                     flex-shrink: 0;
                     box-shadow: inset 0 0 0 1px var(--epic-ring);
                 }
@@ -333,12 +339,12 @@ class CustomPicker extends HTMLElement {
                     width: 6px;
                 }
                 .customPicker__list::-webkit-scrollbar-track {
-                    background: rgba(var(--color-shadow-rgb),0.03);
-                    border-radius: 3px;
+                    background: transparent;
+                    border-radius: var(--radius-sm);
                 }
                 .customPicker__list::-webkit-scrollbar-thumb {
-                    background: rgba(var(--color-shadow-rgb),0.12);
-                    border-radius: 3px;
+                    background: var(--color-border);
+                    border-radius: var(--radius-sm);
                 }
             </style>
             <button class="customPicker__trigger" type="button">

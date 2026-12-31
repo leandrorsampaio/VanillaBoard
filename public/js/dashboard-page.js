@@ -24,24 +24,24 @@ export async function initDashboardPage(pageViewEl) {
             <div class="dashboardPage__main">
                 <div class="dashboardPage__left">
                     <div class="dashboardPage__section">
-                        <div class="dashboardPage__sectionTitle">Epic Progress</div>
+                        <div class="dashboardPage__sectionTitle">Epic progress</div>
                         <div class="js-dashEpics"></div>
                     </div>
                     <div class="dashboardPage__section">
-                        <div class="dashboardPage__sectionTitle">Column Load</div>
+                        <div class="dashboardPage__sectionTitle">Column load</div>
                         <div class="js-dashColumnLoad"></div>
                     </div>
                     <div class="dashboardPage__section dashboardPage__collapsible">
                         <button class="dashboardPage__collapseBtn js-dashStaleToggle" type="button">
                             <span class="js-dashStaleTitle">Stale tasks (&gt;${STALE_DAYS} days)</span>
-                            <span class="dashboardPage__chevron js-dashStaleChevron">▼</span>
+                            <svg-icon class="dashboardPage__chevron js-dashStaleChevron" icon="chevron-down" size="12"></svg-icon>
                         </button>
                         <div class="dashboardPage__collapseBody js-dashStaleBody" hidden></div>
                     </div>
                     <div class="dashboardPage__section dashboardPage__collapsible">
                         <button class="dashboardPage__collapseBtn js-dashNoEpicToggle" type="button">
-                            <span class="js-dashNoEpicTitle">No Epic</span>
-                            <span class="dashboardPage__chevron js-dashNoEpicChevron">▼</span>
+                            <span class="js-dashNoEpicTitle">No epic</span>
+                            <svg-icon class="dashboardPage__chevron js-dashNoEpicChevron" icon="chevron-down" size="12"></svg-icon>
                         </button>
                         <div class="dashboardPage__collapseBody js-dashNoEpicBody" hidden></div>
                     </div>
@@ -90,10 +90,10 @@ export async function initDashboardPage(pageViewEl) {
             const isHidden = body.hasAttribute('hidden');
             if (isHidden) {
                 body.removeAttribute('hidden');
-                chevron.textContent = '▲';
+                chevron.classList.add('--open');
             } else {
                 body.setAttribute('hidden', '');
-                chevron.textContent = '▼';
+                chevron.classList.remove('--open');
             }
             return;
         }
@@ -104,10 +104,10 @@ export async function initDashboardPage(pageViewEl) {
             const isHidden = body.hasAttribute('hidden');
             if (isHidden) {
                 body.removeAttribute('hidden');
-                chevron.textContent = '▲';
+                chevron.classList.add('--open');
             } else {
                 body.setAttribute('hidden', '');
-                chevron.textContent = '▼';
+                chevron.classList.remove('--open');
             }
         }
     });
@@ -140,7 +140,7 @@ function renderStats(pageViewEl, boardTasks, archivedTasks) {
     pageViewEl.querySelector('.js-dashStats').innerHTML = `
         <div class="dashStat">
             <span class="dashStat__value">${activeCount}</span>
-            <span class="dashStat__label">Active Tasks</span>
+            <span class="dashStat__label">Active tasks</span>
         </div>
         <div class="dashStat">
             <span class="dashStat__value">${priorityCount}</span>
@@ -148,7 +148,7 @@ function renderStats(pageViewEl, boardTasks, archivedTasks) {
         </div>
         <div class="dashStat ${doneClass}">
             <span class="dashStat__value">${completedThisWeek}</span>
-            <span class="dashStat__label">Done This Week</span>
+            <span class="dashStat__label">Done this week</span>
         </div>
         <div class="dashStat ${overdueClass}">
             <span class="dashStat__value">${overdueCount}</span>
@@ -320,7 +320,7 @@ function renderStaleTasks(pageViewEl, boardTasks, epicMap) {
     titleEl.textContent = `Stale tasks (>${STALE_DAYS} days) · ${staleTasks.length}`;
 
     if (staleTasks.length === 0) {
-        body.innerHTML = '<div class="dashboardPage__empty" style="padding: 12px 16px;">No stale tasks.</div>';
+        body.innerHTML = '<div class="dashboardPage__empty">No stale tasks.</div>';
         return;
     }
 
@@ -348,10 +348,10 @@ function renderNoEpic(pageViewEl, boardTasks) {
     const body = pageViewEl.querySelector('.js-dashNoEpicBody');
 
     const noEpicTasks = boardTasks.filter(t => !t.epicId);
-    titleEl.textContent = `No Epic · ${noEpicTasks.length} task${noEpicTasks.length !== 1 ? 's' : ''}`;
+    titleEl.textContent = `No epic · ${noEpicTasks.length} task${noEpicTasks.length !== 1 ? 's' : ''}`;
 
     if (noEpicTasks.length === 0) {
-        body.innerHTML = '<div class="dashboardPage__empty" style="padding: 12px 16px;">All tasks have an epic.</div>';
+        body.innerHTML = '<div class="dashboardPage__empty">All tasks have an epic.</div>';
         return;
     }
 

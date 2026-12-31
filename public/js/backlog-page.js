@@ -63,7 +63,7 @@ export async function initBacklogPage(pageViewEl, { elements }) {
                 <list-header class="js-listHeader"></list-header>
                 <div class="backlogPage__rows js-backlogRows"></div>
             </div>
-            <page-fab label="Add task" icon="+"></page-fab>
+            <page-fab label="Add task"></page-fab>
         </div>
     `;
 

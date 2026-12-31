@@ -193,7 +193,7 @@ export async function initReportsPage(pageViewEl, { elements }) {
 
     pageViewEl.querySelector('.js-generateReportBtn').addEventListener('click', async () => {
         const confirmed = await openConfirmDialog({
-            title: 'Generate Report',
+            title: 'Generate report',
             message: 'Generate a report snapshot of the current board and notes? '
                 + 'Tasks are not moved, archived or changed.',
             confirmLabel: 'Generate',

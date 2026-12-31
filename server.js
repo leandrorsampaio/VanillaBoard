@@ -687,12 +687,12 @@ function generateId() {
  * Categories are stored in each profile's categories document and managed dynamically.
  */
 const DEFAULT_CATEGORIES = [
-    { id: 1, name: 'Non categorized', icon: 'close' },
-    { id: 2, name: 'Development', icon: 'edit' },
-    { id: 3, name: 'Communication', icon: 'newTab' },
-    { id: 4, name: 'To Remember', icon: 'star' },
-    { id: 5, name: 'Planning', icon: 'plus' },
-    { id: 6, name: 'Generic Task', icon: 'close' }
+    { id: 1, name: 'Non categorized', icon: 'inbox' },
+    { id: 2, name: 'Development', icon: 'code-slash' },
+    { id: 3, name: 'Communication', icon: 'chat-text' },
+    { id: 4, name: 'To Remember', icon: 'bookmark-star' },
+    { id: 5, name: 'Planning', icon: 'list-check' },
+    { id: 6, name: 'Generic Task', icon: 'check2-square' }
 ];
 
 /** Maximum number of categories allowed per profile */

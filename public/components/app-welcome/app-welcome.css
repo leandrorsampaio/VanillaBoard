@@ -16,10 +16,9 @@
 }
 
 .appWelcome__title {
-    font-size: var(--text-3xl);
+    font-size: var(--text-page);
     font-weight: var(--font-weight-semibold);
     color: var(--color-text-primary, #111827);
-    letter-spacing: -0.3px;
     margin: 0;
     font-family: var(--font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
 }
@@ -28,7 +27,7 @@
     /* Never the reason the header grows: if the date can't fit beside the
        greeting it wraps whole, rather than breaking between its own parts. */
     white-space: nowrap;
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     color: var(--color-text-tertiary, #9ca3af);
     display: flex;
     align-items: center;
@@ -42,16 +41,14 @@
 }
 
 @media (max-width: 720px) {
-    .appWelcome__title {
-        font-size: var(--text-2xl);
-    }
-
     .appWelcome__dateInfo {
-        font-size: var(--text-md);
         gap: var(--space-8);
     }
 
-    /* The week number is the first thing to go when space is short. */
+}
+
+/* The week number is the first thing to go when space is short. */
+@media (max-width: 1024px) {
     .appWelcome__weekday + .appWelcome__sep,
     .appWelcome__week {
         display: none;

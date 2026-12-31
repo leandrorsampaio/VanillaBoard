@@ -74,7 +74,7 @@ class ToastNotification extends HTMLElement {
             <span class="toast__icon">${icon}</span>
             <span class="toast__message">${this.escapeHtml(message)}</span>
             ${action ? `<button class="toast__action">${this.escapeHtml(action.label)}</button>` : ''}
-            <button class="toast__close" aria-label="Close">&times;</button>
+            <button class="toast__close" aria-label="Close"><svg-icon icon="x-lg" size="16"></svg-icon></button>
         `;
 
         // Add close button handler

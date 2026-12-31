@@ -3,8 +3,8 @@
    must stay visible even with the assistant open. */
 :host {
     position: fixed;
-    right: var(--space-24, 24px);
-    bottom: var(--space-24, 24px);
+    right: var(--space-24);
+    bottom: var(--space-24);
     z-index: 1500;
     display: block;
 }
@@ -23,7 +23,7 @@
     height: 56px;
     padding: 0;
     border: none;
-    border-radius: 50%;
+    border-radius: var(--radius-pill);
     background: var(--color-accent-primary, #1a73e8);
     color: var(--color-text-on-accent, #fff);
     box-shadow: var(--shadow-md, 0 4px 12px rgba(0, 0, 0, 0.1));
@@ -48,13 +48,13 @@
     right: -2px;
     min-width: 20px;
     height: 20px;
-    padding: 0 var(--space-4, 4px);
+    padding: 0 var(--space-4);
     border: 2px solid var(--color-bg-primary, #fff);
-    border-radius: 10px;
+    border-radius: var(--radius-pill);
     background: var(--color-accent-error, #ef4444);
     color: var(--color-text-on-accent, #fff);
     font-family: inherit;
-    font-size: var(--text-sm, 11px);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-semibold, 600);
     line-height: 16px;
     text-align: center;
@@ -77,12 +77,12 @@
     /* Half the screen, with a floor so it stays usable on a laptop and a
        ceiling so an ultrawide doesn't turn the transcript into one long line. */
     width: clamp(420px, 50vw, 1200px);
-    max-width: calc(100vw - var(--space-48, 48px) - var(--space-24, 24px));
+    max-width: calc(100vw - var(--nav-rail-width) - var(--space-24));
     height: 50vh;
     min-height: 320px;
     max-height: 50vh;
     border: 1px solid var(--color-border, #e5e7eb);
-    border-radius: var(--radius-lg, 8px);
+    border-radius: var(--radius-lg);
     background: var(--color-bg-primary, #fff);
     box-shadow: var(--shadow-lg, 0 20px 60px rgba(0, 0, 0, 0.15));
     overflow: hidden;
@@ -115,8 +115,8 @@
 .assistant__header {
     display: flex;
     align-items: center;
-    gap: var(--space-8, 8px);
-    padding: var(--space-10, 10px) var(--space-12, 12px);
+    gap: var(--space-8);
+    padding: var(--space-8) var(--space-12);
     border-bottom: 1px solid var(--color-border, #e5e7eb);
 }
 
@@ -127,7 +127,7 @@
     min-width: 0;
     overflow: hidden;
     color: var(--color-text-secondary, #4b5563);
-    font-size: var(--text-base, 12px);
+    font-size: var(--text-small);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -137,11 +137,11 @@
     height: var(--control-height-sm, 28px);
     padding: 0;
     border: none;
-    border-radius: var(--radius-sm, 4px);
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--color-text-tertiary, #9ca3af);
     font-family: inherit;
-    font-size: var(--text-lg, 14px);
+    font-size: var(--text-body);
     line-height: 1;
     cursor: pointer;
 }
@@ -174,23 +174,23 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: var(--space-10, 10px) var(--space-12, 12px);
+    padding: var(--space-8) var(--space-12);
     border-bottom: 1px solid var(--color-border, #e5e7eb);
     color: var(--color-text-secondary, #4b5563);
-    font-size: var(--text-base, 12px);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-medium, 500);
 }
 
 .assistant__drawerList {
     flex: 1;
     overflow-y: auto;
-    padding: var(--space-6, 6px);
+    padding: var(--space-8);
 }
 
 .assistant__drawerEmpty {
-    padding: var(--space-16, 16px);
+    padding: var(--space-16);
     color: var(--color-text-tertiary, #9ca3af);
-    font-size: var(--text-base, 12px);
+    font-size: var(--text-small);
     text-align: center;
 }
 
@@ -198,9 +198,9 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding: var(--space-8, 8px) var(--space-28, 28px) var(--space-8, 8px) var(--space-10, 10px);
-    border-radius: var(--radius-md, 6px);
+    gap: var(--space-2);
+    padding: var(--space-8) var(--space-24) var(--space-8) var(--space-12);
+    border-radius: var(--radius-md);
     cursor: pointer;
 }
 
@@ -215,14 +215,14 @@
 .assistant__convoTitle {
     overflow: hidden;
     color: var(--color-text-primary, #111827);
-    font-size: var(--text-md, 13px);
+    font-size: var(--text-body);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .assistant__convoMeta {
     color: var(--color-text-tertiary, #9ca3af);
-    font-size: var(--text-sm, 11px);
+    font-size: var(--text-small);
 }
 
 /* Revealed on hover so a list of threads stays calm, but always reachable by
@@ -230,18 +230,18 @@
 .assistant__convoDelete {
     position: absolute;
     top: 50%;
-    right: var(--space-6, 6px);
+    right: var(--space-8);
     width: 20px;
     height: 20px;
     padding: 0;
     transform: translateY(-50%);
     border: none;
-    border-radius: var(--radius-sm, 4px);
+    border-radius: var(--radius-sm);
     opacity: 0;
     background: transparent;
     color: var(--color-text-tertiary, #9ca3af);
     font-family: inherit;
-    font-size: var(--text-lg, 14px);
+    font-size: var(--text-body);
     line-height: 1;
     cursor: pointer;
 }
@@ -262,7 +262,7 @@
 
 .assistant__skills {
     position: relative;
-    padding: 0 var(--space-12, 12px);
+    padding: 0 var(--space-12);
 }
 
 .assistant__skills[hidden] {
@@ -272,13 +272,13 @@
 .assistant__skillsToggle {
     max-width: 100%;
     overflow: hidden;
-    padding: var(--space-2, 2px) var(--space-6, 6px);
+    padding: var(--space-2) var(--space-8);
     border: none;
-    border-radius: var(--radius-sm, 4px);
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--color-text-tertiary, #9ca3af);
     font-family: inherit;
-    font-size: var(--text-sm, 11px);
+    font-size: var(--text-small);
     text-overflow: ellipsis;
     white-space: nowrap;
     cursor: pointer;
@@ -298,9 +298,9 @@
     min-width: 220px;
     max-height: 240px;
     overflow-y: auto;
-    padding: var(--space-4, 4px);
+    padding: var(--space-4);
     border: 1px solid var(--color-border, #e5e7eb);
-    border-radius: var(--radius-md, 6px);
+    border-radius: var(--radius-md);
     background: var(--color-bg-primary, #fff);
     box-shadow: var(--shadow-lg, 0 20px 60px rgba(0, 0, 0, 0.15));
 }
@@ -312,10 +312,10 @@
 .assistant__skillRow {
     display: flex;
     align-items: center;
-    gap: var(--space-8, 8px);
-    padding: var(--space-6, 6px) var(--space-8, 8px);
-    border-radius: var(--radius-sm, 4px);
-    font-size: var(--text-md, 13px);
+    gap: var(--space-8);
+    padding: var(--space-4) var(--space-8);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-body);
     cursor: pointer;
 }
 
@@ -353,30 +353,30 @@
 .assistant__skillAlways {
     flex-shrink: 0;
     color: var(--color-text-tertiary, #9ca3af);
-    font-size: var(--text-sm, 11px);
+    font-size: var(--text-small);
 }
 
 .assistant__messages {
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: var(--space-10, 10px);
-    padding: var(--space-12, 12px);
+    gap: var(--space-8);
+    padding: var(--space-12);
     overflow-y: auto;
 }
 
 /* No bubbles with tails, no avatars. The user's turn is indented; the
    assistant's is plain text at full width. */
 .assistant__message {
-    font-size: var(--text-md, 13px);
+    font-size: var(--text-body);
     line-height: 1.5;
 }
 
 .assistant__message.--user {
     align-self: flex-end;
     max-width: 88%;
-    padding: var(--space-6, 6px) var(--space-10, 10px);
-    border-radius: var(--radius-md, 6px);
+    padding: var(--space-4) var(--space-12);
+    border-radius: var(--radius-md);
     background: var(--color-bg-tertiary, #f3f4f6);
     color: var(--color-text-primary, #111827);
 }
@@ -396,31 +396,31 @@
 }
 
 .assistant__messageMeta {
-    margin-top: 2px;
+    margin-top: var(--space-2);
     color: var(--color-text-tertiary, #9ca3af);
-    font-size: var(--text-sm, 11px);
+    font-size: var(--text-small);
 }
 
 /* ---- Empty state: facts about this board, each with a verb ---- */
 .assistant__empty {
     color: var(--color-text-tertiary, #9ca3af);
-    font-size: var(--text-md, 13px);
+    font-size: var(--text-body);
     line-height: 1.5;
 }
 
 .assistant__suggestions {
     display: flex;
     flex-direction: column;
-    gap: var(--space-6, 6px);
+    gap: var(--space-8);
 }
 
 .assistant__suggestion {
     display: flex;
     flex-direction: column;
-    gap: 1px;
-    padding: var(--space-8, 8px) var(--space-10, 10px);
+    gap: var(--space-2);
+    padding: var(--space-8) var(--space-12);
     border: 1px solid var(--color-border, #e5e7eb);
-    border-radius: var(--radius-md, 6px);
+    border-radius: var(--radius-md);
     background: var(--color-bg-primary, #fff);
     font-family: inherit;
     text-align: left;
@@ -434,22 +434,22 @@
 
 .assistant__suggestionFact {
     color: var(--color-text-primary, #111827);
-    font-size: var(--text-md, 13px);
+    font-size: var(--text-body);
 }
 
 .assistant__suggestionAction {
     color: var(--color-accent-primary, #1a73e8);
-    font-size: var(--text-base, 12px);
+    font-size: var(--text-small);
 }
 
 /* ---- Composer ---- */
 .assistant__notice {
-    margin: 0 var(--space-12, 12px) var(--space-8, 8px);
-    padding: var(--space-6, 6px) var(--space-10, 10px);
+    margin: 0 var(--space-12) var(--space-8);
+    padding: var(--space-4) var(--space-12);
     border: 1px solid var(--color-border, #e5e7eb);
-    border-radius: var(--radius-md, 6px);
+    border-radius: var(--radius-md);
     color: var(--color-text-secondary, #4b5563);
-    font-size: var(--text-base, 12px);
+    font-size: var(--text-small);
 }
 
 .assistant__notice[hidden] {
@@ -459,8 +459,8 @@
 .assistant__composer {
     display: flex;
     align-items: flex-end;
-    gap: var(--space-8, 8px);
-    padding: var(--space-10, 10px) var(--space-12, 12px);
+    gap: var(--space-8);
+    padding: var(--space-8) var(--space-12);
     border-top: 1px solid var(--color-border, #e5e7eb);
 }
 
@@ -469,13 +469,13 @@
     box-sizing: border-box;
     min-height: var(--control-height-md, 36px);
     max-height: 120px;
-    padding: var(--space-6, 6px) var(--space-8, 8px);
+    padding: var(--space-4) var(--space-8);
     border: 1px solid var(--color-border, #e5e7eb);
-    border-radius: var(--radius-md, 6px);
+    border-radius: var(--radius-md);
     background: var(--color-bg-primary, #fff);
     color: var(--color-text-primary, #111827);
     font-family: inherit;
-    font-size: var(--text-field, 14px);
+    font-size: var(--text-field);
     resize: none;
 }
 
@@ -491,13 +491,13 @@
 .assistant__sendBtn {
     flex-shrink: 0;
     height: var(--control-height-md, 36px);
-    padding: var(--space-6, 6px) var(--space-12, 12px);
+    padding: var(--space-4) var(--space-12);
     border: none;
-    border-radius: var(--radius-md, 6px);
+    border-radius: var(--radius-md);
     background: var(--color-accent-primary, #1a73e8);
     color: var(--color-text-on-accent, #fff);
     font-family: inherit;
-    font-size: var(--text-base, 12px);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-semibold, 600);
     cursor: pointer;
 }
@@ -508,9 +508,9 @@
 }
 
 .assistant__usage {
-    padding: 0 var(--space-12, 12px) var(--space-8, 8px);
+    padding: 0 var(--space-12) var(--space-8);
     color: var(--color-text-tertiary, #9ca3af);
-    font-size: var(--text-sm, 11px);
+    font-size: var(--text-small);
     font-variant-numeric: tabular-nums;
 }
 
@@ -523,7 +523,7 @@
     }
 
     .assistant__panel {
-        width: calc(100vw - var(--space-24, 24px));
+        width: calc(100vw - var(--space-24));
         height: 60vh;
         max-height: 60vh;
         max-width: none;

@@ -13,7 +13,7 @@
     --color-border: #e5e7eb;
     --color-text-primary: #111827;
     --color-text-secondary: #4b5563;
-    --color-text-tertiary: #9ca3af;
+    --color-text-tertiary: #626976;
     --color-accent-primary: #1a73e8;
     --color-accent-primary-hover: #1557b0;
     --color-accent-success: #10b981;
@@ -52,9 +52,10 @@
     --epic-ring: transparent;  /* delineates colour circles (avatars, swatches) */
 
     /* === Radius System === */
-    --radius-sm: 4px;
-    --radius-md: 6px;
-    --radius-lg: 8px;
+    --radius-sm: 4px;       /* chips, checkboxes */
+    --radius-md: 6px;       /* buttons, fields, cards */
+    --radius-lg: 8px;       /* columns, panels, dialogs */
+    --radius-pill: 999px;   /* counts, avatars, choice pills */
 
     /* === Shadow System === */
     --shadow-sm: 0 1px 3px rgba(var(--color-shadow-rgb), 0.08);
@@ -93,44 +94,31 @@
     /* === Typography — family === */
     --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 
-    /* === Typography — size scale === */
-    --text-xs: 10px;
-    /* badges, micro-labels */
-    --text-sm: 11px;
-    /* small labels (toolbar, column titles) */
-    --text-base: 12px;
-    /* secondary body */
-    --text-md: 13px;
-    /* body default — most-used */
-    --text-lg: 14px;
-    /* slightly larger body */
-    --text-xl: 16px;
-    /* section headers */
-    --text-2xl: 18px;
-    --text-3xl: 22px;
-    --text-4xl: 24px;
-    /* page titles */
+    /* === Typography — five sizes, one job each ===
+       If a text fits none of these jobs, it is one of them anyway: pick the
+       closest. tests/unit/design-system.test.js fails on any other size. */
+    --text-small: 12px;     /* labels, chips, dates, hints */
+    --text-body: 14px;      /* everything you read or press */
+    --text-heading: 16px;   /* column, panel and section headings */
+    --text-page: 20px;      /* the one title of a page or dialog */
+    --text-figure: 28px;    /* a single big number */
+
+    --text-tab: 10px;       /* only the names under the phone's bottom bar, as in
+                               any phone app: seven of them have to fit */
 
     /* === Typography — weight === */
-    --font-weight-regular: 400;
-    --font-weight-medium: 500;
-    --font-weight-semibold: 600;
-    --font-weight-bold: 700;
+    --font-weight-regular: 400;   /* reading */
+    --font-weight-medium: 500;    /* pressing: buttons, tabs, labels */
+    --font-weight-semibold: 600;  /* headings */
 
-    /* === Spacing — loose 8px grid === */
-    --space-2: 2px;
-    --space-4: 4px;
-    --space-6: 6px;
-    --space-8: 8px;
-    --space-10: 10px;
-    --space-12: 12px;
-    --space-16: 16px;
-    --space-20: 20px;
-    --space-24: 24px;
-    --space-32: 32px;
-    --space-40: 40px;
-    --space-48: 48px;
-    --space-64: 64px;
+    /* === Spacing — the closer two things belong, the smaller the gap === */
+    --space-2: 2px;     /* two lines of one thing */
+    --space-4: 4px;     /* icon and its text */
+    --space-8: 8px;     /* related items next to each other */
+    --space-12: 12px;   /* inside controls, rows and cards */
+    --space-16: 16px;   /* inside panels and columns; a phone page's edge */
+    --space-24: 24px;   /* between groups */
+    --space-32: 32px;   /* page top, dialog sides */
 
     /* === Archive / List Page Column Widths === */
     --archive-col-title: 4;
@@ -155,7 +143,7 @@
     --color-border: #c4bfb7;
     --color-text-primary: #1a1a1a;
     --color-text-secondary: #5a564f;
-    --color-text-tertiary: #7d7870;
+    --color-text-tertiary: #5f5b54;
     --color-bg-inverse: #2c2924;     /* warm dark tooltip bubble */
 }
 
@@ -212,7 +200,7 @@
     --color-border: #3a3630;
     --color-text-primary: #e8e4df;
     --color-text-secondary: #a9a49c;
-    --color-text-tertiary: #7d7870;
+    --color-text-tertiary: #958f86;
     --color-bg-inverse: #322e29;     /* warm tooltip bubble */
 }
 
@@ -224,7 +212,7 @@
     --color-border: #2d333d;
     --color-text-primary: #e6e8ec;
     --color-text-secondary: #9aa1ad;
-    --color-text-tertiary: #6b727e;
+    --color-text-tertiary: #8d95a1;
     --color-bg-inverse: #2b313b;
 }
 
@@ -236,7 +224,7 @@
     --color-border: #373e47;
     --color-text-primary: #cdd5de;   /* softer than pure white */
     --color-text-secondary: #9aa3ad;
-    --color-text-tertiary: #6e7681;
+    --color-text-tertiary: #949da7;
     --color-bg-inverse: #2d333b;
 }
 
@@ -286,7 +274,7 @@ body {
    the app. Use as `.title.--lg` or `.text.--md`.
    Buttons reuse `.text` modifiers.
 
-   Sizes are descending: xl > lg > md > sm > xs.
+   Three titles (lg, md, sm) and two texts (md, sm).
    ========================================== */
 .title {
     font-family: var(--font-family);
@@ -294,23 +282,18 @@ body {
     line-height: 1.3;
 }
 
-.title.--xl {
-    font-size: var(--text-4xl);
-    font-weight: var(--font-weight-semibold);
-}
-
 .title.--lg {
-    font-size: var(--text-2xl);
+    font-size: var(--text-page);
     font-weight: var(--font-weight-semibold);
 }
 
 .title.--md {
-    font-size: var(--text-xl);
+    font-size: var(--text-heading);
     font-weight: var(--font-weight-semibold);
 }
 
 .title.--sm {
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-semibold);
 }
 
@@ -320,24 +303,14 @@ body {
     line-height: 1.5;
 }
 
-.text.--lg {
-    font-size: var(--text-lg);
-    font-weight: var(--font-weight-regular);
-}
-
 .text.--md {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-regular);
 }
 
 .text.--sm {
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-regular);
-}
-
-.text.--xs {
-    font-size: var(--text-sm);
-    font-weight: var(--font-weight-medium);
 }
 
 /* ==========================================
@@ -370,7 +343,7 @@ body {
 .appHeader__left {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: var(--space-12);
 }
 
 .appHeader__actions {
@@ -387,7 +360,7 @@ body {
     display: flex;
     align-items: center;
     gap: var(--space-8);
-    padding: var(--space-6) var(--space-10);
+    padding: var(--space-4) var(--space-8);
     background: var(--color-bg-primary);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
@@ -400,7 +373,7 @@ body {
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--color-text-tertiary);
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-semibold);
     font-family: inherit;
     cursor: pointer;
@@ -409,7 +382,7 @@ body {
 }
 
 .toolbar__priorityBtn:hover {
-    background: rgba(var(--color-shadow-rgb),0.05);
+    background: var(--color-bg-tertiary);
     color: var(--color-text-secondary);
 }
 
@@ -425,7 +398,7 @@ body {
 .toolbar__divider {
     width: 1px;
     height: 20px;
-    background: rgba(var(--color-shadow-rgb),0.1);
+    background: var(--color-border);
     flex-shrink: 0;
 }
 
@@ -436,18 +409,16 @@ body {
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--color-text-tertiary);
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-semibold);
     font-family: inherit;
     cursor: pointer;
     transition: all 0.15s ease;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
     white-space: nowrap;
 }
 
 .toolbar__privacyBtn:hover {
-    background: rgba(var(--color-shadow-rgb),0.05);
+    background: var(--color-bg-tertiary);
     color: var(--color-text-secondary);
 }
 
@@ -463,12 +434,12 @@ body {
 .toolbar__snoozeBtn {
     height: var(--control-height-sm);
     padding: 0 var(--space-12);
-    border-radius: 20px;
+    border-radius: var(--radius-sm);
     border: none;
-    background: var(--color-bg-primary);
-    color: var(--color-text-secondary);
-    font-size: var(--text-md);
-    font-weight: var(--font-weight-medium);
+    background: transparent;
+    color: var(--color-text-tertiary);
+    font-size: var(--text-small);
+    font-weight: var(--font-weight-semibold);
     font-family: inherit;
     cursor: pointer;
     transition: background 0.2s, color 0.2s;
@@ -485,7 +456,7 @@ body {
    ========================================== */
 .appContainer {
     flex: 1;
-    padding: var(--space-24) var(--space-40) var(--space-40) var(--space-40);
+    padding: var(--space-24) var(--space-32) var(--space-32) var(--space-32);
     overflow-x: auto;
     transition: filter 0.4s ease;
 }
@@ -504,7 +475,7 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: var(--space-40);
+    padding: var(--space-32);
 }
 
 .placeholderPage {
@@ -513,15 +484,14 @@ body {
 }
 
 .placeholderPage__title {
-    font-size: 28px;
+    font-size: var(--text-figure);
     font-weight: var(--font-weight-semibold);
     color: var(--color-text-primary);
-    letter-spacing: -0.4px;
     margin-bottom: var(--space-12);
 }
 
 .placeholderPage__description {
-    font-size: 15px;
+    font-size: var(--text-body);
     color: var(--color-text-secondary);
     line-height: 1.6;
     margin-bottom: var(--space-24);
@@ -532,12 +502,10 @@ body {
     padding: var(--space-4) var(--space-12);
     background: var(--color-bg-tertiary);
     border: 1px solid var(--color-border);
-    border-radius: 20px;
-    font-size: var(--text-base);
+    border-radius: var(--radius-pill);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-semibold);
     color: var(--color-text-tertiary);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
 }
 
 /* ==========================================
@@ -548,7 +516,7 @@ body {
     align-items: center;
     justify-content: center;
     min-height: 100vh;
-    padding: var(--space-40) var(--space-20);
+    padding: var(--space-32) var(--space-16);
 }
 
 .installPage__card {
@@ -565,7 +533,7 @@ body {
 
 .installPage__intro {
     margin-top: var(--space-4);
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     color: var(--color-text-secondary);
 }
 
@@ -583,11 +551,9 @@ body {
 .installPage__label {
     display: block;
     margin-bottom: var(--space-8);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-semibold);
     color: var(--color-text-tertiary);
-    text-transform: uppercase;
-    letter-spacing: 1px;
 }
 
 .installPage__control {
@@ -603,9 +569,9 @@ body {
 .installPage__option {
     display: flex;
     align-items: baseline;
-    gap: var(--space-10);
+    gap: var(--space-8);
     padding: var(--space-4) 0;
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     color: var(--color-text-primary);
     cursor: pointer;
 }
@@ -622,7 +588,7 @@ body {
 .installPage__error {
     display: block;
     margin-top: var(--space-8);
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-accent-error);
 }
 
@@ -637,7 +603,7 @@ body {
     background: var(--color-bg-primary);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
-    padding: var(--space-20);
+    padding: var(--space-16);
 }
 
 /* The checklist is as tall as its items; notes take everything left over, so
@@ -660,11 +626,9 @@ daily-checklist.sidebar__section {
 }
 
 .sidebar__section h3 {
-    font-size: var(--text-base);
-    text-transform: uppercase;
-    letter-spacing: 2px;
+    font-size: var(--text-small);
     color: var(--color-text-tertiary);
-    margin-bottom: var(--space-20);
+    margin-bottom: var(--space-16);
     font-weight: var(--font-weight-semibold);
 }
 
@@ -676,11 +640,11 @@ daily-checklist.sidebar__section {
 }
 
 .dailyChecklist__item {
-    padding: 14px 0;
-    border-bottom: 1px solid rgba(var(--color-shadow-rgb),0.06);
+    padding: var(--space-12) 0;
+    border-bottom: 1px solid var(--color-border);
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: var(--space-12);
     transition: opacity 0.3s;
 }
 
@@ -709,7 +673,7 @@ daily-checklist.sidebar__section {
 .dailyChecklist__text {
     flex: 1;
     cursor: pointer;
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     color: var(--color-text-primary);
     font-weight: var(--font-weight-regular);
 }
@@ -725,7 +689,7 @@ daily-checklist.sidebar__section {
     cursor: pointer;
     transition: opacity 0.3s;
     flex-shrink: 0;
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     text-decoration: none;
     border-radius: var(--radius-md);
 }
@@ -749,7 +713,7 @@ daily-checklist.sidebar__section {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: var(--space-20);
+    margin-bottom: var(--space-16);
 }
 
 .notes__header h3 {
@@ -757,10 +721,8 @@ daily-checklist.sidebar__section {
 }
 
 .notes__status {
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-medium);
-    text-transform: none;
-    letter-spacing: 0;
     opacity: 0;
     transition: opacity 0.3s;
     white-space: nowrap;
@@ -786,7 +748,7 @@ daily-checklist.sidebar__section {
     border-radius: var(--radius-md);
     background-color: var(--color-bg-tertiary);
     color: var(--color-text-primary);
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-family: inherit;
     line-height: 1.7;
     resize: vertical;
@@ -847,7 +809,7 @@ daily-checklist.sidebar__section {
 
 .modal__content {
     background-color: var(--color-bg-primary);
-    border-radius: 24px;
+    border-radius: var(--radius-pill);
     width: 90%;
     max-width: 500px;
     max-height: 90vh;
@@ -880,14 +842,13 @@ daily-checklist.sidebar__section {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 28px var(--space-32) var(--space-24) var(--space-32);
+    padding: var(--space-24) var(--space-32) var(--space-24) var(--space-32);
 }
 
 .modal__header h2 {
-    font-size: 20px;
+    font-size: var(--text-page);
     font-weight: var(--font-weight-semibold);
     color: var(--color-text-primary);
-    letter-spacing: -0.3px;
     margin: 0;
 }
 
@@ -895,7 +856,7 @@ daily-checklist.sidebar__section {
     background: none;
     border: none;
     color: var(--color-text-tertiary);
-    font-size: 28px;
+    font-size: var(--text-figure);
     cursor: pointer;
     line-height: 1;
     padding: 0;
@@ -942,10 +903,10 @@ daily-checklist.sidebar__section {
     justify-content: center;
     box-sizing: border-box;
     height: var(--control-height-md);
-    padding: 0 var(--space-20);
+    padding: 0 var(--space-16);
     border: none;
     border-radius: var(--radius-md);
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-semibold);
     font-family: inherit;
     white-space: nowrap;
@@ -1039,13 +1000,13 @@ daily-checklist.sidebar__section {
 .btn.--sm {
     height: var(--control-height-sm);
     padding: 0 var(--space-12);
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
 }
 
 .btn.--lg {
     height: var(--control-height-lg);
     padding: 0 var(--space-24);
-    font-size: var(--text-xl);
+    font-size: var(--text-heading);
 }
 
 /* ==========================================
@@ -1071,19 +1032,19 @@ daily-checklist.sidebar__section {
     background-color: var(--color-bg-primary);
     color: var(--color-text-primary);
     font-family: inherit;
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
 }
 
 .field.--sm,
 .configPage__panel input.--sm {
     height: var(--control-height-sm);
     padding: 0 var(--space-8);
-    font-size: var(--text-md);
+    font-size: var(--text-body);
 }
 
 /* Shape modifiers */
 .btn.--pill {
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
 }
 
 .btn.--icon {
@@ -1129,7 +1090,7 @@ daily-checklist.sidebar__section {
 .btn.--ghost:disabled:hover    { background-color: transparent; color: var(--color-text-secondary); }
 
 .taskForm {
-    padding: 0 var(--space-32) var(--space-32) var(--space-32);
+    padding: var(--space-16) var(--space-32) var(--space-32);
 }
 
 /* Inline-editable task title — lives in the modal header (replaces the old
@@ -1138,12 +1099,12 @@ daily-checklist.sidebar__section {
 .taskForm__title {
     display: block;
     width: 100%;
-    margin: 0;
-    padding: var(--space-6) var(--space-8);
-    font-size: var(--text-3xl);
+    /* Its hover box sticks out, so that the words line up with the form. */
+    margin: 0 calc(-1 * var(--space-8));
+    padding: var(--space-4) var(--space-8);
+    font-size: var(--text-page);
     font-weight: var(--font-weight-semibold);
     color: var(--color-text-primary);
-    letter-spacing: -0.3px;
     line-height: 1.3;
     border-radius: var(--radius-sm);
     cursor: text;
@@ -1223,12 +1184,10 @@ daily-checklist.sidebar__section {
 
 .taskForm__group label {
     display: block;
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-semibold);
-    margin-bottom: var(--space-10);
+    margin-bottom: var(--space-8);
     color: var(--color-text-tertiary);
-    text-transform: uppercase;
-    letter-spacing: 1px;
 }
 
 .taskForm__group input[type="text"],
@@ -1239,7 +1198,7 @@ daily-checklist.sidebar__section {
     border-radius: var(--radius-md);
     background-color: var(--color-bg-tertiary);
     color: var(--color-text-primary);
-    font-size: 15px;
+    font-size: var(--text-body);
     font-family: inherit;
     transition: box-shadow 0.15s, border-color 0.15s;
 }
@@ -1257,13 +1216,14 @@ daily-checklist.sidebar__section {
 }
 
 /* Priority toggle — a star (hidden checkbox); muted when off, yellow when on */
-.taskForm__priorityToggle {
+.taskForm__group .taskForm__priorityToggle {
     display: inline-flex;
     align-items: center;
     gap: var(--space-8);
+    margin-bottom: 0;
     cursor: pointer;
     user-select: none;
-    font-size: 15px;
+    font-size: var(--text-body);
     font-weight: var(--font-weight-medium);
     color: var(--color-text-primary);
 }
@@ -1273,6 +1233,7 @@ daily-checklist.sidebar__section {
 }
 
 .taskForm__priorityToggle svg-icon {
+    flex-shrink: 0;
     color: var(--color-text-tertiary);
     transition: color 0.15s, transform 0.1s;
 }
@@ -1305,17 +1266,16 @@ daily-checklist.sidebar__section {
 .taskForm__categoryPill span {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: var(--space-6) var(--space-12);
-    font-size: var(--text-md);
+    gap: var(--space-4);
+    min-height: var(--control-height-sm);
+    padding: 0 var(--space-12);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-medium);
     font-family: inherit;
     color: var(--color-text-secondary);
     background: var(--color-bg-tertiary);
     border-radius: var(--radius-sm);
     transition: all 0.15s ease;
-    text-transform: none;
-    letter-spacing: 0;
     cursor: pointer;
 }
 
@@ -1333,7 +1293,7 @@ daily-checklist.sidebar__section {
 }
 
 /* Epic pills — clickable, toggleable single-select list (click again to clear).
-   Each pill uses the task-card epic-bar colour standard; selection via opacity. */
+   Each pill uses the task-card epic-bar colour standard; a ring marks the chosen one. */
 .taskForm__epicSelector {
     display: flex;
     flex-wrap: wrap;
@@ -1352,35 +1312,34 @@ daily-checklist.sidebar__section {
 
 /* Same colour standard as the task-card epic bar: a tinted background + the
    epic colour as the label (with dark-mode lightening via --epic-lighten).
-   No border — selection is conveyed purely by opacity. */
+   The chosen one gets a ring. Never fade the others: faded reads as disabled. */
 .taskForm__epicPill span {
-    display: inline-block;
-    padding: var(--space-6) var(--space-12);
-    font-size: var(--text-md);
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--control-height-sm);
+    padding: 0 var(--space-12);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-semibold);
     font-family: inherit;
     border-radius: var(--radius-sm);
     --epic-fill: color-mix(in srgb, var(--epic-color, currentColor), #fff var(--epic-lighten, 0%));
-    color: var(--epic-fill);
+    color: color-mix(in srgb, var(--epic-fill) 45%, var(--color-text-primary));
     background: color-mix(in srgb, var(--epic-fill) var(--epic-tint, 12%), transparent);
-    opacity: 0.5;
-    transition: opacity 0.15s ease;
-    text-transform: none;
-    letter-spacing: 0;
+    transition: background-color 0.15s ease, box-shadow 0.15s ease;
     cursor: pointer;
 }
 
 .taskForm__epicPill span:hover {
-    opacity: 0.75;
+    box-shadow: inset 0 0 0 1px var(--epic-fill);
 }
 
 .taskForm__epicPill input[type="radio"]:checked+span {
-    opacity: 1;
+    box-shadow: inset 0 0 0 2px var(--epic-fill);
 }
 
 .taskForm__log {
     background-color: var(--color-bg-secondary);
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     padding: var(--space-16);
 }
 
@@ -1391,9 +1350,9 @@ daily-checklist.sidebar__section {
 }
 
 .taskForm__logList li {
-    padding: var(--space-10) 0;
-    border-bottom: 1px solid rgba(var(--color-shadow-rgb),0.06);
-    font-size: var(--text-md);
+    padding: var(--space-8) 0;
+    border-bottom: 1px solid var(--color-border);
+    font-size: var(--text-body);
     color: var(--color-text-secondary);
 }
 
@@ -1419,7 +1378,7 @@ daily-checklist.sidebar__section {
     background: none;
     border: none;
     color: var(--color-text-tertiary);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     font-family: inherit;
     cursor: pointer;
     padding: var(--space-4) var(--space-8);
@@ -1438,7 +1397,7 @@ daily-checklist.sidebar__section {
    Block: reportDetail
    ========================================== */
 .reportDetail {
-    padding: var(--space-10) 0;
+    padding: var(--space-8) 0;
 }
 
 .reportDetail__header {
@@ -1452,13 +1411,13 @@ daily-checklist.sidebar__section {
     background: none;
     border: none;
     color: var(--color-accent-primary);
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-medium);
     font-family: inherit;
     cursor: pointer;
     display: flex;
     align-items: center;
-    gap: var(--space-6);
+    gap: var(--space-8);
     transition: opacity 0.3s;
 }
 
@@ -1467,16 +1426,14 @@ daily-checklist.sidebar__section {
 }
 
 .reportDetail__section {
-    margin-bottom: 28px;
+    margin-bottom: var(--space-24);
 }
 
 .reportDetail__section h4 {
-    font-size: var(--text-sm);
-    text-transform: uppercase;
-    letter-spacing: 1.5px;
+    font-size: var(--text-small);
     color: var(--color-accent-primary);
     margin-bottom: var(--space-16);
-    padding-bottom: var(--space-10);
+    padding-bottom: var(--space-8);
     border-bottom: 1px solid var(--color-border);
     font-weight: var(--font-weight-semibold);
 }
@@ -1487,7 +1444,7 @@ daily-checklist.sidebar__section {
 }
 
 .reportDetail__categoryLabel {
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-semibold);
     color: var(--color-text-tertiary);
     margin-bottom: var(--space-8);
@@ -1496,8 +1453,8 @@ daily-checklist.sidebar__section {
 }
 
 .reportDetail__task {
-    padding: 14px 0;
-    border-bottom: 1px solid rgba(var(--color-shadow-rgb),0.04);
+    padding: var(--space-12) 0;
+    border-bottom: 1px solid var(--color-border);
 }
 
 .reportDetail__task:last-child {
@@ -1505,28 +1462,28 @@ daily-checklist.sidebar__section {
 }
 
 .reportDetail__taskId {
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     color: var(--color-text-tertiary);
     font-family: monospace;
 }
 
 .reportDetail__taskTitle {
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-medium);
-    margin: var(--space-6) 0;
+    margin: var(--space-8) 0;
     color: var(--color-text-primary);
 }
 
 .reportDetail__taskDesc {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-secondary);
 }
 
 .reportDetail__notesItem {
-    padding: var(--space-10) 0;
-    font-size: var(--text-lg);
+    padding: var(--space-8) 0;
+    font-size: var(--text-body);
     display: flex;
-    gap: var(--space-10);
+    gap: var(--space-8);
     align-items: center;
     color: var(--color-text-primary);
 }
@@ -1538,14 +1495,14 @@ daily-checklist.sidebar__section {
 
 .reportDetail__notesText {
     font-family: inherit;
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     line-height: 1.7;
     white-space: pre-wrap;
     word-wrap: break-word;
     margin: 0;
     padding: var(--space-16);
     background-color: var(--color-bg-secondary);
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     color: var(--color-text-primary);
 }
 
@@ -1557,7 +1514,7 @@ daily-checklist.sidebar__section {
 }
 
 .confirmDialog__message {
-    font-size: 15px;
+    font-size: var(--text-body);
     color: var(--color-text-secondary);
     line-height: 1.6;
     margin-bottom: var(--space-24);
@@ -1579,11 +1536,11 @@ daily-checklist.sidebar__section {
 }
 
 .archivedView__count {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-tertiary);
     margin-bottom: var(--space-16);
     padding-bottom: var(--space-16);
-    border-bottom: 1px solid rgba(var(--color-shadow-rgb),0.06);
+    border-bottom: 1px solid var(--color-border);
     font-weight: var(--font-weight-medium);
 }
 
@@ -1593,10 +1550,10 @@ daily-checklist.sidebar__section {
 
 .archivedView__item {
     padding: var(--space-16) 0;
-    border-bottom: 1px solid rgba(var(--color-shadow-rgb),0.06);
+    border-bottom: 1px solid var(--color-border);
     display: flex;
     flex-direction: column;
-    gap: var(--space-6);
+    gap: var(--space-8);
 }
 
 .archivedView__item:last-child {
@@ -1606,22 +1563,22 @@ daily-checklist.sidebar__section {
 .archivedView__itemHeader {
     display: flex;
     align-items: center;
-    gap: var(--space-10);
+    gap: var(--space-8);
 }
 
 .archivedView__itemTitle {
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-medium);
     color: var(--color-text-primary);
 }
 
 .archivedView__itemStar {
     color: var(--color-accent-gold);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
 }
 
 .archivedView__itemDesc {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-secondary);
     line-height: 1.5;
     display: -webkit-box;
@@ -1631,7 +1588,7 @@ daily-checklist.sidebar__section {
 }
 
 .archivedView__itemDate {
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     color: var(--color-text-tertiary);
 }
 
@@ -1640,9 +1597,9 @@ daily-checklist.sidebar__section {
    ========================================== */
 .emptyState {
     text-align: center;
-    padding: var(--space-48) var(--space-24);
+    padding: var(--space-32) var(--space-24);
     color: var(--color-text-tertiary);
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-medium);
 }
 
@@ -1657,7 +1614,7 @@ daily-checklist.sidebar__section {
     display: flex;
     flex-direction: column;
     gap: var(--space-12);
-    margin-bottom: var(--space-20);
+    margin-bottom: var(--space-16);
     max-height: 400px;
     overflow-y: auto;
 }
@@ -1666,20 +1623,20 @@ daily-checklist.sidebar__section {
     display: flex;
     align-items: center;
     gap: var(--space-12);
-    padding: 14px;
+    padding: var(--space-12);
     background: var(--color-bg-secondary);
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     border: none;
 }
 
 .checklistEditor__row input[type="text"] {
     flex: 1;
-    padding: var(--space-10) 14px;
+    padding: var(--space-8) var(--space-12);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     background-color: var(--color-bg-primary);
     color: var(--color-text-primary);
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-family: inherit;
     transition: border-color 0.15s, box-shadow 0.15s;
 }
@@ -1699,34 +1656,13 @@ daily-checklist.sidebar__section {
     flex: none;
 }
 
-.checklistEditor__removeBtn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    background: rgba(var(--color-accent-error-rgb),0.1);
-    border: none;
-    border-radius: 10px;
-    color: var(--color-accent-error);
-    font-size: 20px;
-    cursor: pointer;
-    transition: all 0.3s;
-    flex-shrink: 0;
-}
-
-.checklistEditor__removeBtn:hover {
-    background: rgba(var(--color-accent-error-rgb),0.2);
-    transform: scale(1.05);
-}
-
 .checklistEditor__addBtn {
-    padding: var(--space-12) 18px;
-    border: 2px dashed var(--color-border);
+    padding: var(--space-12) var(--space-16);
+    border: 1px dashed var(--color-border);
     border-radius: var(--radius-md);
     background: transparent;
     color: var(--color-text-tertiary);
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-medium);
     font-family: inherit;
     cursor: pointer;
@@ -1742,7 +1678,7 @@ daily-checklist.sidebar__section {
 }
 
 .checklistEditor .modal__actions {
-    border-top: 1px solid rgba(var(--color-shadow-rgb),0.06);
+    border-top: 1px solid var(--color-border);
     padding-top: var(--space-24);
     margin-top: 0;
 }
@@ -1754,7 +1690,7 @@ daily-checklist.sidebar__section {
    Block: taskForm - Schedule Section
    ========================================== */
 .taskForm__scheduleRow {
-    margin-bottom: var(--space-20);
+    margin-bottom: var(--space-16);
 }
 
 .taskForm__scheduleRow:last-child {
@@ -1763,11 +1699,9 @@ daily-checklist.sidebar__section {
 
 .taskForm__scheduleLabel {
     display: block;
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-semibold);
     color: var(--color-text-tertiary);
-    text-transform: uppercase;
-    letter-spacing: 0.8px;
     margin-bottom: var(--space-8);
 }
 
@@ -1779,12 +1713,13 @@ daily-checklist.sidebar__section {
 
 .taskForm__datetimeInput {
     flex: 1;
+    min-width: 0;
     padding: var(--space-8) var(--space-12);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     background-color: var(--color-bg-tertiary);
     color: var(--color-text-primary);
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-family: inherit;
     transition: border-color 0.15s, box-shadow 0.15s;
 }
@@ -1796,12 +1731,13 @@ daily-checklist.sidebar__section {
 }
 
 .taskForm__clearBtn {
-    padding: var(--space-8) var(--space-12);
+    height: var(--control-height-md);
+    padding: 0 var(--space-12);
     border-radius: var(--radius-md);
     border: none;
     background: var(--color-bg-tertiary);
     color: var(--color-text-tertiary);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-medium);
     font-family: inherit;
     cursor: pointer;
@@ -1817,17 +1753,18 @@ daily-checklist.sidebar__section {
 .taskForm__quickBtns {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-6);
+    gap: var(--space-8);
     margin-top: var(--space-8);
 }
 
 .taskForm__quickBtn {
-    padding: var(--space-4) var(--space-10);
+    min-height: var(--control-height-sm);
+    padding: 0 var(--space-12);
     border-radius: var(--radius-sm);
     border: none;
     background: var(--color-bg-tertiary);
     color: var(--color-text-secondary);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-medium);
     font-family: inherit;
     cursor: pointer;
@@ -1840,10 +1777,9 @@ daily-checklist.sidebar__section {
 }
 
 .taskForm__timeHint {
-    margin-top: var(--space-6);
-    font-size: var(--text-base);
+    margin-top: var(--space-8);
+    font-size: var(--text-small);
     color: var(--color-text-tertiary);
-    font-style: italic;
     min-height: 18px;
 }
 
@@ -1856,9 +1792,9 @@ daily-checklist.sidebar__section {
 
 .epicsEditor__form {
     margin-bottom: var(--space-24);
-    padding: var(--space-20);
+    padding: var(--space-16);
     background: var(--color-bg-secondary);
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
 }
 
 .epicsEditor__formRow {
@@ -1874,7 +1810,7 @@ daily-checklist.sidebar__section {
     border-radius: var(--radius-md);
     background-color: var(--color-bg-primary);
     color: var(--color-text-primary);
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-family: inherit;
     transition: border-color 0.15s, box-shadow 0.15s;
 }
@@ -1891,14 +1827,14 @@ daily-checklist.sidebar__section {
 
 .epicsEditor__alias {
     margin-top: var(--space-8);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     color: var(--color-text-tertiary);
     font-style: italic;
 }
 
 .epicsEditor__colorError {
     margin-top: var(--space-8);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     color: var(--color-accent-error);
     font-weight: var(--font-weight-medium);
 }
@@ -1916,10 +1852,10 @@ daily-checklist.sidebar__section {
 .epicsEditor__item {
     display: flex;
     flex-direction: column;
-    gap: var(--space-10);
-    padding: 14px;
+    gap: var(--space-8);
+    padding: var(--space-12);
     background: var(--color-bg-secondary);
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
 }
 
 .epicsEditor__itemMain {
@@ -1947,8 +1883,6 @@ daily-checklist.sidebar__section {
     grid-template-columns: 1fr 1fr;
     gap: var(--space-8) var(--space-12);
     margin-left: calc(24px + var(--space-12));
-    padding-top: var(--space-10);
-    border-top: 1px solid var(--color-border);
 }
 
 .epicsEditor__contextField {
@@ -1964,9 +1898,7 @@ daily-checklist.sidebar__section {
 
 .epicsEditor__contextField span {
     color: var(--color-text-tertiary);
-    font-size: var(--text-sm);
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
+    font-size: var(--text-small);
 }
 
 .epicsEditor__contextField input {
@@ -1983,7 +1915,7 @@ daily-checklist.sidebar__section {
 .epicsEditor__itemColor {
     width: 24px;
     height: 24px;
-    border-radius: 50%;
+    border-radius: var(--radius-pill);
     flex-shrink: 0;
 }
 
@@ -2001,7 +1933,7 @@ daily-checklist.sidebar__section {
     border-radius: var(--radius-md);
     background-color: var(--color-bg-primary);
     color: var(--color-text-primary);
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-family: inherit;
     font-weight: var(--font-weight-medium);
 }
@@ -2015,32 +1947,10 @@ daily-checklist.sidebar__section {
 /* Sits under the name input, indented to match that input's inner padding
    so the two read as one column. */
 .epicsEditor__itemAlias {
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     color: var(--color-text-tertiary);
     font-style: italic;
     padding-left: var(--space-12);
-}
-
-.epicsEditor__deleteBtn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    width: var(--control-height-md);
-    height: var(--control-height-md);
-    background: rgba(var(--color-accent-error-rgb),0.1);
-    border: none;
-    border-radius: 10px;
-    color: var(--color-accent-error);
-    font-size: 20px;
-    cursor: pointer;
-    transition: all 0.3s;
-    flex-shrink: 0;
-}
-
-.epicsEditor__deleteBtn:hover {
-    background: rgba(var(--color-accent-error-rgb),0.2);
-    transform: scale(1.05);
 }
 
 /* ==========================================
@@ -2052,9 +1962,9 @@ daily-checklist.sidebar__section {
 
 .categoriesEditor__form {
     margin-bottom: var(--space-24);
-    padding: var(--space-20);
+    padding: var(--space-16);
     background: var(--color-bg-secondary);
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
 }
 
 .categoriesEditor__formRow {
@@ -2065,12 +1975,12 @@ daily-checklist.sidebar__section {
 
 .categoriesEditor__nameInput {
     flex: 1;
-    padding: var(--space-10) 14px;
+    padding: var(--space-8) var(--space-12);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     background-color: var(--color-bg-primary);
     color: var(--color-text-primary);
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-family: inherit;
     transition: border-color 0.15s, box-shadow 0.15s;
 }
@@ -2087,7 +1997,7 @@ daily-checklist.sidebar__section {
 
 .categoriesEditor__error {
     margin-top: var(--space-8);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     color: var(--color-accent-error);
     font-weight: var(--font-weight-medium);
 }
@@ -2104,9 +2014,9 @@ daily-checklist.sidebar__section {
     display: flex;
     align-items: center;
     gap: var(--space-12);
-    padding: 14px;
+    padding: var(--space-12);
     background: var(--color-bg-secondary);
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
 }
 
 .categoriesEditor__itemInfo {
@@ -2123,7 +2033,7 @@ daily-checklist.sidebar__section {
     border-radius: var(--radius-md);
     background-color: var(--color-bg-primary);
     color: var(--color-text-primary);
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-family: inherit;
     font-weight: var(--font-weight-medium);
 }
@@ -2134,29 +2044,8 @@ daily-checklist.sidebar__section {
     box-shadow: var(--shadow-focus);
 }
 
-.categoriesEditor__deleteBtn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    background: rgba(var(--color-accent-error-rgb),0.1);
-    border: none;
-    border-radius: 10px;
-    color: var(--color-accent-error);
-    font-size: 20px;
-    cursor: pointer;
-    transition: all 0.3s;
-    flex-shrink: 0;
-}
-
-.categoriesEditor__deleteBtn:hover {
-    background: rgba(var(--color-accent-error-rgb),0.2);
-    transform: scale(1.05);
-}
-
 .categoriesEditor__undeletable {
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     color: var(--color-text-tertiary);
     font-style: italic;
     padding-left: var(--space-12);
@@ -2171,9 +2060,9 @@ daily-checklist.sidebar__section {
 
 .profilesEditor__form {
     margin-bottom: var(--space-24);
-    padding: var(--space-20);
+    padding: var(--space-16);
     background: var(--color-bg-secondary);
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
 }
 
 .profilesEditor__formRow {
@@ -2184,12 +2073,12 @@ daily-checklist.sidebar__section {
 
 .profilesEditor__nameInput {
     flex: 1;
-    padding: var(--space-10) 14px;
+    padding: var(--space-8) var(--space-12);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     background-color: var(--color-bg-primary);
     color: var(--color-text-primary);
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-family: inherit;
     transition: border-color 0.15s, box-shadow 0.15s;
 }
@@ -2206,17 +2095,16 @@ daily-checklist.sidebar__section {
 
 .profilesEditor__lettersInput {
     width: 60px;
-    padding: var(--space-10) var(--space-8);
+    padding: var(--space-8) var(--space-8);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     background-color: var(--color-bg-primary);
     color: var(--color-text-primary);
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-family: inherit;
     text-align: center;
     text-transform: uppercase;
     font-weight: var(--font-weight-semibold);
-    letter-spacing: 1px;
 }
 
 .profilesEditor__lettersInput:focus {
@@ -2232,14 +2120,14 @@ daily-checklist.sidebar__section {
 
 .profilesEditor__alias {
     margin-top: var(--space-8);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     color: var(--color-text-tertiary);
     font-style: italic;
 }
 
 .profilesEditor__error {
     margin-top: var(--space-8);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     color: var(--color-accent-error);
     font-weight: var(--font-weight-medium);
 }
@@ -2256,19 +2144,19 @@ daily-checklist.sidebar__section {
     display: flex;
     align-items: center;
     gap: var(--space-12);
-    padding: 14px;
+    padding: var(--space-12);
     background: var(--color-bg-secondary);
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
 }
 
 .profilesEditor__itemColor {
     width: 32px;
     height: 32px;
-    border-radius: 50%;
+    border-radius: var(--radius-pill);
     flex-shrink: 0;
     color: var(--color-text-on-accent);
-    font-weight: var(--font-weight-bold);
-    font-size: var(--text-base);
+    font-weight: var(--font-weight-semibold);
+    font-size: var(--text-small);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2288,7 +2176,7 @@ daily-checklist.sidebar__section {
     border-radius: var(--radius-md);
     background-color: var(--color-bg-primary);
     color: var(--color-text-primary);
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-family: inherit;
     font-weight: var(--font-weight-medium);
 }
@@ -2300,7 +2188,7 @@ daily-checklist.sidebar__section {
 }
 
 .profilesEditor__itemAlias {
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     color: var(--color-text-tertiary);
     font-style: italic;
     padding-left: var(--space-12);
@@ -2308,12 +2196,12 @@ daily-checklist.sidebar__section {
 
 .profilesEditor__itemLetters {
     width: 50px;
-    padding: var(--space-8) var(--space-6);
+    padding: var(--space-8) var(--space-8);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     background-color: var(--color-bg-primary);
     color: var(--color-text-primary);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     font-family: inherit;
     text-align: center;
     text-transform: uppercase;
@@ -2330,7 +2218,7 @@ daily-checklist.sidebar__section {
 .profilesEditor__defaultBtn {
     background: none;
     border: none;
-    font-size: var(--text-2xl);
+    font-size: var(--text-page);
     color: var(--color-text-tertiary);
     cursor: pointer;
     padding: var(--space-4);
@@ -2351,27 +2239,6 @@ daily-checklist.sidebar__section {
     opacity: 1;
 }
 
-.profilesEditor__deleteBtn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    background: rgba(var(--color-accent-error-rgb),0.1);
-    border: none;
-    border-radius: 10px;
-    color: var(--color-accent-error);
-    font-size: 20px;
-    cursor: pointer;
-    transition: all 0.3s;
-    flex-shrink: 0;
-}
-
-.profilesEditor__deleteBtn:hover {
-    background: rgba(var(--color-accent-error-rgb),0.2);
-    transform: scale(1.05);
-}
-
 /* ==========================================
    Block: boardConfigEditor
    ========================================== */
@@ -2381,9 +2248,9 @@ daily-checklist.sidebar__section {
 
 .boardConfigEditor__form {
     margin-bottom: var(--space-24);
-    padding: var(--space-20);
+    padding: var(--space-16);
     background: var(--color-bg-secondary);
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
 }
 
 .boardConfigEditor__formRow {
@@ -2394,12 +2261,12 @@ daily-checklist.sidebar__section {
 
 .boardConfigEditor__nameInput {
     flex: 1;
-    padding: var(--space-10) 14px;
+    padding: var(--space-8) var(--space-12);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     background-color: var(--color-bg-primary);
     color: var(--color-text-primary);
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-family: inherit;
     transition: border-color 0.15s, box-shadow 0.15s;
 }
@@ -2416,7 +2283,7 @@ daily-checklist.sidebar__section {
 
 .boardConfigEditor__error {
     margin-top: var(--space-8);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     color: var(--color-accent-error);
     font-weight: var(--font-weight-medium);
 }
@@ -2424,7 +2291,7 @@ daily-checklist.sidebar__section {
 .boardConfigEditor__list {
     display: flex;
     flex-direction: column;
-    gap: var(--space-10);
+    gap: var(--space-8);
     max-height: 400px;
     overflow-y: auto;
 }
@@ -2433,13 +2300,13 @@ daily-checklist.sidebar__section {
     display: flex;
     align-items: center;
     /* Wraps rather than crushing the name field: the row carries two toggles
-       (Archive btn + Celebrate) and a narrow window would otherwise squeeze
+       (Archive button + Confetti) and a narrow window would otherwise squeeze
        the input to nothing. */
     flex-wrap: wrap;
-    gap: var(--space-10);
-    padding: var(--space-12) 14px;
+    gap: var(--space-8);
+    padding: var(--space-12);
     background: var(--color-bg-secondary);
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     transition: opacity 0.2s, background-color 0.2s;
     cursor: default;
 }
@@ -2456,10 +2323,10 @@ daily-checklist.sidebar__section {
 
 .boardConfigEditor__dragHandle {
     color: var(--color-text-tertiary);
-    font-size: var(--text-2xl);
     cursor: grab;
     flex-shrink: 0;
     user-select: none;
+    display: flex;
     padding: var(--space-4);
 }
 
@@ -2468,10 +2335,8 @@ daily-checklist.sidebar__section {
 }
 
 .boardConfigEditor__badge {
-    font-size: var(--text-xs);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-semibold);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: transparent;
     min-width: 52px;
     flex-shrink: 0;
@@ -2489,7 +2354,7 @@ daily-checklist.sidebar__section {
     border-radius: var(--radius-md);
     background-color: var(--color-bg-primary);
     color: var(--color-text-primary);
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-family: inherit;
     font-weight: var(--font-weight-medium);
 }
@@ -2503,8 +2368,8 @@ daily-checklist.sidebar__section {
 .boardConfigEditor__archiveToggle {
     display: flex;
     align-items: center;
-    gap: var(--space-6);
-    font-size: var(--text-base);
+    gap: var(--space-8);
+    font-size: var(--text-small);
     color: var(--color-text-tertiary);
     cursor: pointer;
     flex-shrink: 0;
@@ -2516,27 +2381,6 @@ daily-checklist.sidebar__section {
     cursor: pointer;
 }
 
-.boardConfigEditor__deleteBtn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    background: rgba(var(--color-accent-error-rgb),0.1);
-    border: none;
-    border-radius: 10px;
-    color: var(--color-accent-error);
-    font-size: 20px;
-    cursor: pointer;
-    transition: all 0.3s;
-    flex-shrink: 0;
-}
-
-.boardConfigEditor__deleteBtn:hover {
-    background: rgba(var(--color-accent-error-rgb),0.2);
-    transform: scale(1.05);
-}
-
 /* ==========================================
    Block: generalConfig
    ========================================== */
@@ -2545,7 +2389,7 @@ daily-checklist.sidebar__section {
 }
 
 .generalConfig__hint {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-tertiary);
     margin-bottom: var(--space-24);
     line-height: 1.6;
@@ -2555,7 +2399,7 @@ daily-checklist.sidebar__section {
     display: flex;
     flex-direction: column;
     gap: var(--space-16);
-    margin-bottom: 28px;
+    margin-bottom: var(--space-24);
 }
 
 .generalConfig__option {
@@ -2563,7 +2407,7 @@ daily-checklist.sidebar__section {
     align-items: center;
     gap: var(--space-12);
     cursor: pointer;
-    font-size: 15px;
+    font-size: var(--text-body);
     color: var(--color-text-primary);
 }
 
@@ -2621,12 +2465,10 @@ daily-checklist.sidebar__section {
 }
 
 .generalConfig__sectionTitle {
-    font-size: var(--text-base);
-    font-weight: var(--font-weight-bold);
+    font-size: var(--text-small);
+    font-weight: var(--font-weight-semibold);
     color: var(--color-text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    margin: 0 0 14px 0;
+    margin: 0 0 var(--space-12) 0;
 }
 
 .generalConfig__thresholds {
@@ -2645,12 +2487,12 @@ daily-checklist.sidebar__section {
 .generalConfig__thresholdRow {
     display: flex;
     align-items: center;
-    gap: var(--space-10);
+    gap: var(--space-8);
 }
 
 .generalConfig__thresholdLabel {
     flex: 1;
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-secondary);
 }
 
@@ -2664,12 +2506,12 @@ daily-checklist.sidebar__section {
 
 .generalConfig__thresholds input[type="number"] {
     width: 70px;
-    padding: var(--space-8) var(--space-10);
+    padding: var(--space-8) var(--space-12);
     border-radius: var(--radius-md);
     border: 1px solid var(--color-border);
     background: var(--color-bg-tertiary);
     color: var(--color-text-primary);
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     text-align: center;
     font-family: inherit;
 }
@@ -2713,17 +2555,17 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 ::-webkit-scrollbar-track {
-    background: rgba(var(--color-shadow-rgb),0.03);
+    background: transparent;
     border-radius: var(--radius-sm);
 }
 
 ::-webkit-scrollbar-thumb {
-    background: rgba(var(--color-shadow-rgb),0.12);
+    background: var(--color-border);
     border-radius: var(--radius-sm);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-    background: rgba(var(--color-shadow-rgb),0.2);
+    background: var(--color-text-tertiary);
 }
 
 /* ==========================================
@@ -2733,7 +2575,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 /* External monitor (2304px and above) */
 @media (min-width: 2000px) {
     .kanban {
-        gap: 28px;
+        gap: var(--space-24);
     }
 
     kanban-column {
@@ -2771,24 +2613,24 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     width: 100%;
     max-width: 1100px;
     margin: 0 auto;
-    padding: var(--space-32) var(--space-24) var(--space-48);
+    padding: var(--space-32) var(--space-24);
 }
 
 .archivePage__header {
     display: flex;
     align-items: baseline;
     gap: var(--space-12);
-    margin-bottom: var(--space-20);
+    margin-bottom: var(--space-16);
 }
 
 .archivePage__title {
-    font-size: 20px;
+    font-size: var(--text-page);
     font-weight: var(--font-weight-semibold);
     color: var(--color-text-primary);
 }
 
 .archivePage__count {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-tertiary);
 }
 
@@ -2799,7 +2641,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 .archivePage__empty {
     padding: var(--space-32);
     text-align: center;
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     color: var(--color-text-tertiary);
     background: var(--color-bg-primary);
     border: 1px solid var(--color-border);
@@ -2823,7 +2665,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     display: flex;
     align-items: baseline;
     gap: var(--space-12);
-    margin-bottom: var(--space-20);
+    margin-bottom: var(--space-16);
 }
 
 /* Pushes the AI staging toggle to the right end of the header row */
@@ -2832,13 +2674,13 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .backlogPage__title {
-    font-size: 20px;
+    font-size: var(--text-page);
     font-weight: var(--font-weight-semibold);
     color: var(--color-text-primary);
 }
 
 .backlogPage__count {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-tertiary);
 }
 
@@ -2849,7 +2691,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 .backlogPage__empty {
     padding: var(--space-32);
     text-align: center;
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     color: var(--color-text-tertiary);
     background: var(--color-bg-primary);
     border: 1px solid var(--color-border);
@@ -2872,7 +2714,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     display: flex;
     align-items: baseline;
     gap: var(--space-12);
-    margin-bottom: var(--space-20);
+    margin-bottom: var(--space-16);
 }
 
 /* Pushes the generate action to the right end of the header row, matching the
@@ -2882,13 +2724,13 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .reportsPage__title {
-    font-size: 20px;
+    font-size: var(--text-page);
     font-weight: var(--font-weight-semibold);
     color: var(--color-text-primary);
 }
 
 .reportsPage__count {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-tertiary);
 }
 
@@ -2899,7 +2741,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 .reportsPage__empty {
     padding: var(--space-32);
     text-align: center;
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     color: var(--color-text-tertiary);
     background: var(--color-bg-primary);
     border: 1px solid var(--color-border);
@@ -2914,7 +2756,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     width: 100%;
     max-width: 1100px;
     margin: 0 auto;
-    padding: var(--space-32) var(--space-24) var(--space-64);
+    padding: var(--space-32) var(--space-24);
 }
 
 .designSystemPage__header {
@@ -2922,14 +2764,14 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .designSystemPage__title {
-    font-size: var(--text-4xl);
+    font-size: var(--text-page);
     font-weight: var(--font-weight-semibold);
     color: var(--color-text-primary);
     margin-bottom: var(--space-8);
 }
 
 .designSystemPage__subtitle {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-secondary);
     max-width: 640px;
 }
@@ -2937,9 +2779,9 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 .designSystemPage__subtitle code,
 .designSystemPage__sectionLead code {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.92em;
+    font-size: var(--text-small);
     background: var(--color-bg-tertiary);
-    padding: 1px var(--space-4);
+    padding: 0 var(--space-4);
     border-radius: var(--radius-sm);
 }
 
@@ -2952,14 +2794,14 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .designSystemPage__navLink {
-    padding: var(--space-6) var(--space-12);
+    padding: var(--space-4) var(--space-12);
     border: none;
     border-radius: var(--radius-sm);
     background: var(--color-bg-tertiary);
     color: var(--color-text-secondary);
     text-decoration: none;
     font-family: inherit;
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-medium);
     cursor: pointer;
     transition: background 0.15s ease, color 0.15s ease;
@@ -2975,20 +2817,20 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .designSystemPage__section {
-    margin-bottom: var(--space-48);
+    margin-bottom: var(--space-32);
 }
 
 .designSystemPage__sectionTitle {
-    font-size: var(--text-xl);
+    font-size: var(--text-heading);
     font-weight: var(--font-weight-semibold);
     color: var(--color-text-primary);
-    margin-bottom: var(--space-6);
+    margin-bottom: var(--space-8);
 }
 
 .designSystemPage__sectionLead {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-secondary);
-    margin-bottom: var(--space-20);
+    margin-bottom: var(--space-16);
     max-width: 720px;
 }
 
@@ -3004,7 +2846,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     grid-template-columns: 280px 1fr;
     align-items: center;
     gap: var(--space-24);
-    padding: var(--space-16) var(--space-20);
+    padding: var(--space-16) var(--space-16);
     border-bottom: 1px solid var(--color-border);
 }
 
@@ -3020,20 +2862,32 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 
 .designSystemPage__token {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     color: var(--color-accent-primary);
     font-weight: var(--font-weight-medium);
 }
 
 .designSystemPage__value {
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     color: var(--color-text-secondary);
     font-variant-numeric: tabular-nums;
 }
 
 .designSystemPage__use {
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     color: var(--color-text-tertiary);
+}
+
+.designSystemPage__spaceSample {
+    height: var(--space-16);
+    background: var(--color-accent-primary);
+}
+
+.designSystemPage__radiusSample {
+    width: var(--control-height-lg);
+    height: var(--control-height-lg);
+    border: 1px solid var(--color-text-tertiary);
+    background: var(--color-bg-tertiary);
 }
 
 .designSystemPage__sample {
@@ -3042,12 +2896,12 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .designSystemPage__familySample {
-    padding: var(--space-16) var(--space-20);
+    padding: var(--space-16) var(--space-16);
     background: var(--color-bg-primary);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     color: var(--color-text-secondary);
     white-space: pre-wrap;
     word-break: break-word;
@@ -3063,7 +2917,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     display: flex;
     flex-direction: column;
     gap: var(--space-8);
-    padding: var(--space-20);
+    padding: var(--space-16);
     background: var(--color-bg-primary);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
@@ -3088,11 +2942,11 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 .designSystemPage__fabReplica {
     width: 48px;
     height: 48px;
-    border-radius: 50%;
+    border-radius: var(--radius-pill);
     border: none;
     background: var(--color-accent-primary);
     color: var(--color-text-on-accent);
-    font-size: var(--text-4xl);
+    font-size: var(--text-page);
     line-height: 1;
     cursor: pointer;
     display: flex;
@@ -3110,18 +2964,18 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 
 .designSystemPage__buttonClass {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     color: var(--color-accent-primary);
     word-break: break-all;
 }
 
 .designSystemPage__buttonLabel {
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     color: var(--color-text-tertiary);
 }
 
 .designSystemPage__legacyDivider {
-    margin: var(--space-48) 0 var(--space-24);
+    margin: var(--space-32) 0 var(--space-24);
     padding-top: var(--space-32);
     border-top: 1px solid var(--color-border);
 }
@@ -3134,7 +2988,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     width: 100%;
     max-width: 1100px;
     margin: 0 auto;
-    padding: var(--space-32) var(--space-24) var(--space-48);
+    padding: var(--space-32) var(--space-24);
     gap: var(--space-32);
     min-height: 0;
 }
@@ -3150,12 +3004,12 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 .configPage__navItem {
     display: block;
     width: 100%;
-    padding: 9px 14px;
+    padding: var(--space-8) var(--space-12);
     border: none;
     border-radius: var(--radius-md);
     background: transparent;
     color: var(--color-text-secondary);
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-medium);
     font-family: inherit;
     cursor: pointer;
@@ -3196,27 +3050,27 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .configPage__panelTitle {
-    font-size: var(--text-2xl);
+    font-size: var(--text-page);
     font-weight: var(--font-weight-semibold);
     color: var(--color-text-primary);
     margin-bottom: var(--space-4);
 }
 
 .configPage__panelHint {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-tertiary);
-    margin-bottom: var(--space-20);
+    margin-bottom: var(--space-16);
 }
 
 .configPage__actions {
     display: flex;
     justify-content: flex-end;
-    margin-top: var(--space-20);
+    margin-top: var(--space-16);
 }
 
 .configPage__profilesBtn {
-    padding: var(--space-10) var(--space-20);
-    font-size: var(--text-lg);
+    padding: var(--space-8) var(--space-16);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-medium);
     font-family: inherit;
     border: 1px solid var(--color-border);
@@ -3264,19 +3118,45 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     padding: 0;
 }
 
+/* The page already has the same background as these boxes, so on it they were
+   invisible and only pushed everything 12px out of line. A line per row says
+   the same thing. */
+.configPage .boardConfigEditor__form,
+.configPage .epicsEditor__form,
+.configPage .categoriesEditor__form,
+.configPage .profilesEditor__form {
+    padding: 0;
+}
+
+.configPage .boardConfigEditor__list,
+.configPage .epicsEditor__list,
+.configPage .categoriesEditor__list,
+.configPage .profilesEditor__list {
+    gap: 0;
+}
+
+.configPage .boardConfigEditor__item,
+.configPage .epicsEditor__item,
+.configPage .categoriesEditor__item,
+.configPage .profilesEditor__item {
+    padding: var(--space-12) 0;
+    border-top: 1px solid var(--color-border);
+    border-radius: 0;
+}
+
 /* =========================================================================
    Dashboard Page
    ========================================================================= */
 
 .dashboardPage {
     width: 100%;
-    max-width: 1200px;
+    max-width: 1100px;
     margin: 0 auto;
-    padding: var(--space-32) var(--space-24) var(--space-48);
+    padding: var(--space-32) var(--space-24);
 }
 
 .dashboardPage__title {
-    font-size: 20px;
+    font-size: var(--text-page);
     font-weight: var(--font-weight-semibold);
     margin: 0 0 var(--space-24);
     color: var(--color-text-primary);
@@ -3293,24 +3173,22 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     background: var(--color-bg-primary);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
-    padding: var(--space-16) var(--space-20);
+    padding: var(--space-16) var(--space-16);
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
 }
 
 .dashStat__value {
-    font-size: 28px;
-    font-weight: var(--font-weight-bold);
+    font-size: var(--text-figure);
+    font-weight: var(--font-weight-semibold);
     line-height: 1;
     color: var(--color-text-primary);
 }
 
 .dashStat__label {
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     color: var(--color-text-tertiary);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
 }
 
 .dashStat--positive .dashStat__value {
@@ -3347,10 +3225,8 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .dashboardPage__sectionTitle {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-semibold);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
     color: var(--color-text-secondary);
     margin-bottom: var(--space-12);
 }
@@ -3364,11 +3240,12 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     background: none;
     border: none;
     cursor: pointer;
+    font-family: inherit;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 14px var(--space-16);
-    font-size: var(--text-md);
+    padding: var(--space-12) var(--space-16);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-semibold);
     color: var(--color-text-primary);
     text-align: left;
@@ -3380,8 +3257,12 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .dashboardPage__chevron {
-    font-size: var(--text-xs);
     color: var(--color-text-tertiary);
+    transition: transform 0.15s;
+}
+
+.dashboardPage__chevron.--open {
+    transform: rotate(180deg);
 }
 
 .dashboardPage__collapseBody {
@@ -3403,7 +3284,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .dashEpicCard__name {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-semibold);
     color: var(--color-text-primary);
     margin-bottom: var(--space-8);
@@ -3415,19 +3296,19 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 .dashEpicCard__barTrack {
     height: 4px;
     background: var(--color-bg-tertiary);
-    border-radius: 2px;
+    border-radius: var(--radius-sm);
     overflow: hidden;
-    margin-bottom: var(--space-6);
+    margin-bottom: var(--space-8);
 }
 
 .dashEpicCard__barFill {
     height: 100%;
-    border-radius: 2px;
+    border-radius: var(--radius-sm);
     transition: width 0.3s ease;
 }
 
 .dashEpicCard__meta {
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     color: var(--color-text-tertiary);
 }
 
@@ -3450,12 +3331,10 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .dashDeadlineGroup__label {
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-semibold);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
     display: block;
-    margin-bottom: var(--space-6);
+    margin-bottom: var(--space-8);
 }
 
 .dashDeadlineGroup--overdue .dashDeadlineGroup__label {
@@ -3463,7 +3342,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .dashDeadlineGroup--soon .dashDeadlineGroup__label {
-    color: var(--color-accent-warning);
+    color: var(--color-accent-warning-text);
 }
 
 .dashDeadlineGroup--week .dashDeadlineGroup__label {
@@ -3474,7 +3353,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    padding: var(--space-6) 0;
+    padding: var(--space-4) 0;
     border-bottom: 1px solid var(--color-border);
 }
 
@@ -3483,7 +3362,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .dashDeadlineItem__title {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-primary);
     white-space: nowrap;
     overflow: hidden;
@@ -3491,12 +3370,12 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .dashDeadlineItem__epic {
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     color: color-mix(in srgb, var(--epic-color, currentColor), #fff var(--epic-lighten, 0%));
 }
 
 .dashDeadlineItem__date {
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     color: var(--color-text-tertiary);
 }
 
@@ -3514,7 +3393,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .dashColLoad__name {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-secondary);
     white-space: nowrap;
     overflow: hidden;
@@ -3536,7 +3415,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .dashColLoad__count {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-tertiary);
     text-align: right;
 }
@@ -3564,7 +3443,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 
 .dashStaleItem__title,
 .dashNoEpicItem__title {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-primary);
     flex: 1;
     white-space: nowrap;
@@ -3573,25 +3452,25 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .dashStaleItem__epic {
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     white-space: nowrap;
     color: color-mix(in srgb, var(--epic-color, currentColor), #fff var(--epic-lighten, 0%));
 }
 
 .dashStaleItem__age {
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     color: var(--color-text-tertiary);
     white-space: nowrap;
 }
 
 .dashNoEpicItem__priority {
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     color: var(--color-accent-warning);
     white-space: nowrap;
 }
 
 .dashboardPage__empty {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-tertiary);
 }
 
@@ -3657,19 +3536,19 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 .aiConfig__group {
     display: flex;
     flex-direction: column;
-    gap: var(--space-6);
+    gap: var(--space-8);
 }
 
 .aiConfig__label {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-medium);
     color: var(--color-text-primary);
 }
 
 .aiConfig__select,
 .aiConfig__input {
-    padding: var(--space-8) var(--space-10);
-    font-size: var(--text-lg);
+    padding: var(--space-8) var(--space-12);
+    font-size: var(--text-body);
     font-family: var(--font-family);
     color: var(--color-text-primary);
     background: var(--color-bg-primary);
@@ -3703,15 +3582,15 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .aiConfig__fieldHint {
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     color: var(--color-text-tertiary);
     margin: 0;
 }
 
 .aiConfig__error {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-accent-error);
-    padding: var(--space-8) var(--space-10);
+    padding: var(--space-8) var(--space-12);
     background: rgba(var(--color-accent-error-rgb),0.06);
     border: 1px solid rgba(var(--color-accent-error-rgb),0.2);
     border-radius: var(--radius-md);
@@ -3728,11 +3607,11 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 .aiConfig__entries {
     display: flex;
     flex-direction: column;
-    gap: var(--space-6);
+    gap: var(--space-8);
 }
 
 .aiConfig__emptyHint {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-tertiary);
     margin: 0;
     padding: var(--space-8) 0;
@@ -3741,8 +3620,8 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 .aiConfig__entry {
     display: flex;
     align-items: center;
-    gap: var(--space-10);
-    padding: var(--space-10) var(--space-12);
+    gap: var(--space-8);
+    padding: var(--space-8) var(--space-12);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     background: var(--color-bg-secondary);
@@ -3756,10 +3635,10 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 .aiConfig__entryDot {
     width: 8px;
     height: 8px;
-    border-radius: 50%;
+    border-radius: var(--radius-pill);
     flex-shrink: 0;
     background: var(--color-border);
-    border: 2px solid var(--color-border);
+    border: 1px solid var(--color-border);
 }
 
 .aiConfig__entryDot.--active {
@@ -3776,7 +3655,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .aiConfig__entryName {
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-medium);
     color: var(--color-text-primary);
     white-space: nowrap;
@@ -3785,7 +3664,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .aiConfig__entrySub {
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     color: var(--color-text-tertiary);
     white-space: nowrap;
     overflow: hidden;
@@ -3800,7 +3679,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 
 .aiConfig__entryBtn {
     padding: var(--space-4) var(--space-8);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     font-family: var(--font-family);
     background: none;
     border: 1px solid var(--color-border);
@@ -3827,7 +3706,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     display: inline-flex;
     align-items: center;
     padding: var(--space-4) var(--space-8);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-medium);
     color: var(--color-accent-primary);
     border: 1px solid transparent;
@@ -3863,14 +3742,14 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .interviewCard__title {
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-medium);
     color: var(--color-text-primary);
 }
 
 .interviewCard__hint {
     color: var(--color-text-secondary);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     line-height: 1.5;
 }
 
@@ -3886,7 +3765,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     background: var(--color-bg-secondary);
     color: var(--color-text-primary);
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     line-height: 1.6;
     white-space: pre-wrap;
     word-break: break-word;
@@ -3895,8 +3774,8 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 .memoryEditor__categorySelect {
     width: auto;
     min-width: 96px;
-    padding: var(--space-2) var(--space-6);
-    font-size: var(--text-sm);
+    padding: var(--space-2) var(--space-8);
+    font-size: var(--text-small);
 }
 
 /* ==========================================
@@ -3916,8 +3795,8 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 .skillsEditor__item {
     display: flex;
     align-items: flex-start;
-    gap: var(--space-10);
-    padding: var(--space-10) var(--space-12);
+    gap: var(--space-8);
+    padding: var(--space-8) var(--space-12);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     background: var(--color-bg-secondary);
@@ -3935,17 +3814,17 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     display: flex;
     align-items: center;
     gap: var(--space-8);
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-medium);
     color: var(--color-text-primary);
 }
 
 .skillsEditor__badge {
-    padding: 1px var(--space-6);
+    padding: 0 var(--space-8);
     border-radius: var(--radius-sm);
     background: rgba(var(--color-accent-primary-rgb),0.1);
     color: var(--color-accent-primary);
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-medium);
 }
 
@@ -3957,7 +3836,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     -webkit-box-orient: vertical;
     overflow: hidden;
     color: var(--color-text-tertiary);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
 }
 
 .skillsEditor__itemActions {
@@ -3991,14 +3870,14 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     align-items: center;
     gap: var(--space-8);
     color: var(--color-text-secondary);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     cursor: pointer;
 }
 
 .aiConfig__addBtn {
     width: 100%;
     padding: var(--space-8);
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     font-family: var(--font-family);
     background: none;
     border: 1px dashed var(--color-border);
@@ -4018,7 +3897,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 .aiConfig__backBtn {
     background: none;
     border: none;
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     font-family: var(--font-family);
     color: var(--color-text-secondary);
     cursor: pointer;
@@ -4040,10 +3919,8 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .shortcutsHelp__group {
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-semibold, 600);
-    text-transform: uppercase;
-    letter-spacing: 1px;
     color: var(--color-text-secondary);
     margin: var(--space-12) 0 var(--space-4);
 }
@@ -4070,13 +3947,13 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 .shortcutsHelp kbd {
     display: inline-block;
     min-width: 18px;
-    padding: 2px 6px;
+    padding: var(--space-2) var(--space-8);
     border: 1px solid var(--color-border);
     border-bottom-width: 2px;
     border-radius: var(--radius-sm);
     background: var(--color-bg-secondary);
     font-family: var(--font-family);
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     text-align: center;
 }
 
@@ -4093,18 +3970,16 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 .taskForm__tab {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-6);
-    padding: var(--space-8) var(--space-10);
+    gap: var(--space-8);
+    padding: var(--space-8) var(--space-12);
     border: none;
     border-bottom: 2px solid transparent;
     margin-bottom: -1px;
     background: transparent;
     color: var(--color-text-tertiary);
     font-family: inherit;
-    font-size: var(--text-base);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-medium);
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
     cursor: pointer;
     transition: color 0.15s ease, border-color 0.15s ease;
 }
@@ -4125,10 +4000,10 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     min-width: 16px;
     height: 16px;
     padding: 0 var(--space-4);
-    border-radius: 8px;
+    border-radius: var(--radius-lg);
     background: rgba(var(--color-accent-primary-rgb), 0.12);
     color: var(--color-accent-primary);
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     line-height: 1;
 }
 
@@ -4148,12 +4023,12 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: var(--space-10);
+    gap: var(--space-8);
     padding: var(--space-16);
     border: 1px dashed var(--color-border);
     border-radius: var(--radius-md);
     color: var(--color-text-tertiary);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     text-align: center;
 }
 
@@ -4167,13 +4042,13 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 
 .attachments__status {
     color: var(--color-text-secondary);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
 }
 
 .attachments__grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-    gap: var(--space-10);
+    gap: var(--space-8);
 }
 
 .attachments__item {
@@ -4217,7 +4092,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 .attachments__meta {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-2);
     padding: var(--space-8) var(--space-8) var(--space-4);
     min-width: 0;
 }
@@ -4225,14 +4100,14 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 .attachments__name {
     overflow: hidden;
     color: var(--color-text-primary);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .attachments__size {
     color: var(--color-text-tertiary);
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
 }
 
 /* Three labelled buttons don't fit a 140px tile, so the actions are
@@ -4240,7 +4115,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 .attachments__actions {
     display: flex;
     gap: var(--space-4);
-    padding: 0 var(--space-6) var(--space-6);
+    padding: 0 var(--space-8) var(--space-4);
 }
 
 .attachments__actions .btn {
@@ -4268,7 +4143,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     align-items: center;
     justify-content: center;
     gap: var(--space-12);
-    border: 2px dashed var(--color-accent-primary);
+    border: 1px dashed var(--color-accent-primary);
     border-radius: var(--radius-lg);
     background: color-mix(in srgb, var(--color-accent-primary) 8%, var(--color-bg-primary));
     color: var(--color-accent-primary);
@@ -4282,7 +4157,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 .taskForm__dropOverlayText {
-    font-size: var(--text-xl);
+    font-size: var(--text-heading);
     font-weight: var(--font-weight-semibold);
 }
 
@@ -4317,7 +4192,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     background: var(--color-bg-secondary);
     color: var(--color-text-primary);
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     line-height: 1.5;
     white-space: pre-wrap;
     word-break: break-word;
@@ -4326,7 +4201,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 .attachmentViewer__loading {
     padding: var(--space-24);
     color: var(--color-text-tertiary);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
 }
 
 /* `.btn` on an <a> needs an explicit display — see .attachments__browse */
@@ -4342,7 +4217,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 .taskForm__pointsSelector {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-6);
+    gap: var(--space-8);
 }
 
 .taskForm__pointPill {
@@ -4361,13 +4236,14 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 34px;
-    padding: var(--space-6) var(--space-10);
+    min-width: 36px;
+    min-height: var(--control-height-sm);
+    padding: 0 var(--space-8);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-sm);
     background: var(--color-bg-primary);
     color: var(--color-text-secondary);
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-medium);
     font-variant-numeric: tabular-nums;
     transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
@@ -4402,7 +4278,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     border-bottom: 1px solid var(--color-border);
     background: var(--color-bg-secondary);
     color: var(--color-text-secondary);
-    font-size: var(--text-md);
+    font-size: var(--text-body);
 }
 
 .proposalBar[hidden] {
@@ -4464,7 +4340,7 @@ body.--previewing .column__archiveBtn {
     display: flex;
     align-items: center;
     gap: var(--space-8);
-    padding: var(--space-8) var(--space-10);
+    padding: var(--space-8) var(--space-12);
     border-radius: var(--radius-md);
     background: var(--color-bg-secondary);
 }
@@ -4480,13 +4356,13 @@ body.--previewing .column__archiveBtn {
 .memoryEditor__itemText {
     flex: 1;
     min-width: 0;
-    padding: var(--space-4) var(--space-6);
+    padding: var(--space-4) var(--space-8);
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--color-text-primary);
     font-family: inherit;
-    font-size: var(--text-md);
+    font-size: var(--text-body);
 }
 
 .memoryEditor__itemText:focus {
@@ -4504,7 +4380,7 @@ body.--previewing .column__archiveBtn {
 
 .memoryEditor__source {
     color: var(--color-text-tertiary);
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
 }
 
 .memoryEditor__deleteBtn {
@@ -4516,7 +4392,7 @@ body.--previewing .column__archiveBtn {
     background: transparent;
     color: var(--color-text-tertiary);
     font-family: inherit;
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     line-height: 1;
     cursor: pointer;
 }
@@ -4555,13 +4431,13 @@ body.--previewing .column__archiveBtn {
     width: 100%;
     box-sizing: border-box;
     min-height: 72px;
-    padding: var(--space-10);
+    padding: var(--space-12);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     background: var(--color-bg-primary);
     color: var(--color-text-primary);
     font-family: inherit;
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     resize: vertical;
 }
 
@@ -4580,7 +4456,7 @@ body.--previewing .column__archiveBtn {
 .aiStaging__hint {
     flex: 1;
     color: var(--color-text-tertiary);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
 }
 
 .aiStaging__rows {
@@ -4594,7 +4470,7 @@ body.--previewing .column__archiveBtn {
 .aiStaging__empty {
     margin-top: var(--space-12);
     color: var(--color-text-tertiary);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
 }
 
 .aiStaging__empty[hidden] {
@@ -4608,12 +4484,12 @@ body.--previewing .column__archiveBtn {
     justify-content: center;
     min-width: 16px;
     height: 16px;
-    margin-left: var(--space-6);
+    margin-left: var(--space-8);
     padding: 0 var(--space-4);
-    border-radius: 8px;
+    border-radius: var(--radius-lg);
     background: var(--color-accent-primary);
     color: var(--color-text-on-accent);
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     line-height: 1;
 }
 
@@ -4644,10 +4520,8 @@ body.--previewing .column__archiveBtn {
 .reportSummary__title {
     flex: 1;
     color: var(--color-text-tertiary);
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-medium);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
 }
 
 .reportSummary__actions {
@@ -4658,13 +4532,13 @@ body.--previewing .column__archiveBtn {
 .reportSummary__hint {
     margin: 0 0 var(--space-12);
     color: var(--color-text-tertiary);
-    font-size: var(--text-md);
+    font-size: var(--text-body);
 }
 
 .reportSummary__tldr {
     margin: 0 0 var(--space-16);
     color: var(--color-text-primary);
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     line-height: 1.5;
 }
 
@@ -4678,7 +4552,7 @@ body.--previewing .column__archiveBtn {
     gap: var(--space-8);
     margin-bottom: var(--space-4);
     color: var(--color-text-primary);
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-semibold);
 }
 
@@ -4686,15 +4560,15 @@ body.--previewing .column__archiveBtn {
    conversation rather than just tidy. */
 .reportSummary__stakeholder {
     color: var(--color-text-tertiary);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-medium);
 }
 
 .reportSummary__bullets {
     margin: 0;
-    padding-left: var(--space-20);
+    padding-left: var(--space-16);
     color: var(--color-text-secondary);
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     line-height: 1.6;
 }
 
@@ -4709,7 +4583,7 @@ body.--previewing .column__archiveBtn {
 /* The priority toggle is the first thing in the right column and was sitting
    flush against the dialog's top edge. */
 .taskForm__col--side > .taskForm__group:first-child {
-    margin-top: var(--space-4);
+    margin-top: 0;
 }
 
 /* Schedule collapses: it is the least-used section and was taking most of the
@@ -4724,10 +4598,8 @@ body.--previewing .column__archiveBtn {
     align-items: center;
     gap: var(--space-8);
     color: var(--color-text-tertiary);
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-medium);
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
     cursor: pointer;
     list-style: none;
 }
@@ -4738,23 +4610,26 @@ body.--previewing .column__archiveBtn {
 
 /* A caret that turns, rather than the browser's default triangle */
 .taskForm__scheduleSummary::before {
-    content: '▸';
-    display: inline-block;
+    content: '';
+    width: 6px;
+    height: 6px;
+    margin: 0 var(--space-4) 0 var(--space-2);
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(-45deg);
     transition: transform 0.15s ease;
 }
 
 .taskForm__scheduleSection[open] .taskForm__scheduleSummary::before {
-    transform: rotate(90deg);
+    transform: rotate(45deg);
 }
 
 /* When a date IS set, say so on the collapsed summary — otherwise collapsing
    would hide the fact that the task is scheduled at all. */
 .taskForm__scheduleHint {
     color: var(--color-accent-primary);
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-medium);
-    letter-spacing: 0;
-    text-transform: none;
 }
 
 .taskForm__scheduleSection[open] .taskForm__scheduleRow {
@@ -4765,11 +4640,51 @@ body.--previewing .column__archiveBtn {
 .taskForm__logEmpty {
     margin: 0;
     color: var(--color-text-tertiary);
-    font-size: var(--text-md);
+    font-size: var(--text-body);
 }
 
 .taskForm__logEmpty[hidden] {
     display: none;
+}
+
+/* The assistant's button floats above everything. A dialog asks for one answer,
+   so nothing else may glow on top of it. */
+body:has(modal-dialog[open]) assistant-dock:not(.--open) {
+    display: none;
+}
+
+/* ==========================================
+   Delete, in every list of settings
+   --------------------------------------------------
+   One look for one meaning: a bin deletes, an ✕ only closes. Quiet until you
+   point at it, so a list does not read as a column of warnings.
+   ========================================== */
+.checklistEditor__removeBtn,
+.boardConfigEditor__deleteBtn,
+.epicsEditor__deleteBtn,
+.categoriesEditor__deleteBtn,
+.profilesEditor__deleteBtn {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-height-md);
+    height: var(--control-height-md);
+    border: none;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--color-text-tertiary);
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
+}
+
+.checklistEditor__removeBtn:hover,
+.boardConfigEditor__deleteBtn:hover,
+.epicsEditor__deleteBtn:hover,
+.categoriesEditor__deleteBtn:hover,
+.profilesEditor__deleteBtn:hover {
+    background: rgba(var(--color-accent-error-rgb), 0.12);
+    color: var(--color-accent-error);
 }
 
 /* ==========================================
@@ -4829,6 +4744,7 @@ body.--previewing .column__archiveBtn {
     :root {
         /* Four columns fit an iPad on its side. */
         --column-min-width: 240px;
+        --archive-col-title: 2.5;
     }
 
     .appContainer {
@@ -4852,9 +4768,8 @@ body.--previewing .column__archiveBtn {
         max-width: 160px;
     }
 
-    /* The assistant's button floats above everything, and on these widths it
-       would sit on top of Save, or of the notes. */
-    body:has(modal-dialog[open], nav-sidebar.--panelOpen) assistant-dock:not(.--open) {
+    /* On these widths the assistant's button would sit on top of the notes. */
+    body:has(nav-sidebar.--panelOpen) assistant-dock:not(.--open) {
         display: none;
     }
 }
@@ -4931,6 +4846,18 @@ body.--previewing .column__archiveBtn {
         max-width: none;
     }
 
+    /* Its menu is wider than what is left of the screen beside it. */
+    .toolbar__epicFilter {
+        --picker-menu-left: auto;
+        --picker-menu-right: 0;
+    }
+
+    .toolbar__priorityBtn,
+    .toolbar__privacyBtn,
+    .toolbar__snoozeBtn {
+        padding: 0 var(--space-8);
+    }
+
     .toolbar__divider {
         display: none;
     }
@@ -4947,7 +4874,7 @@ body.--previewing .column__archiveBtn {
         grid-template-columns: repeat(var(--column-count, 4), calc(100vw - 40px));
         gap: var(--space-8);
         width: max-content;
-        padding: 0 20px;
+        padding: 0 var(--space-16);
     }
 
     kanban-column {
@@ -4975,15 +4902,15 @@ body.--previewing .column__archiveBtn {
         flex: 1 0 auto;
         align-items: center;
         justify-content: center;
-        gap: var(--space-6);
+        gap: var(--space-8);
         min-height: var(--control-height-md);
-        padding: 0 var(--space-10);
+        padding: 0 var(--space-12);
         border: none;
         border-bottom: 2px solid transparent;
         background: none;
         color: var(--color-text-secondary);
         font-family: inherit;
-        font-size: var(--text-md);
+        font-size: var(--text-body);
         font-weight: var(--font-weight-medium);
         white-space: nowrap;
         cursor: pointer;
@@ -4997,13 +4924,13 @@ body.--previewing .column__archiveBtn {
 
     .boardTabs__count {
         color: var(--color-text-tertiary);
-        font-size: var(--text-base);
+        font-size: var(--text-small);
         font-weight: var(--font-weight-regular);
         font-variant-numeric: tabular-nums;
     }
 
     .taskForm {
-        padding: 0 var(--space-16) var(--space-16);
+        padding: var(--space-16);
     }
 
     .taskForm .modal__actions {
@@ -5058,13 +4985,15 @@ body.--previewing .column__archiveBtn {
         gap: var(--space-8);
     }
 
-    .boardConfigEditor__badge:not(.--default) {
-        display: none;
+    .boardConfigEditor__badge {
+        order: 2;
+        min-width: 0;
+        margin-left: auto;
     }
 
     /* Name and delete share a line, the two switches get the next one. */
     .boardConfigEditor__itemName {
-        flex-basis: calc(100% - 180px);
+        flex: 1 0 calc(100% - 120px);
         min-width: 0;
     }
 

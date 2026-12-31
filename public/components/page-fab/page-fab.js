@@ -5,7 +5,7 @@
  *
  * Attributes:
  *   label  — accessible aria-label (default: "Add")
- *   icon   — button text content (default: "+")
+ *   icon   — svg-icon name (default: "plus-lg")
  *
  * Events dispatched:
  *   fab-click (bubbles, composed)
@@ -18,7 +18,7 @@ class PageFab extends HTMLElement {
 
     connectedCallback() {
         const label = this.getAttribute('label') || 'Add';
-        const icon = this.getAttribute('icon') || '+';
+        const icon = this.getAttribute('icon') || 'plus-lg';
 
         this.shadowRoot.innerHTML = `
             <style>
@@ -33,12 +33,10 @@ class PageFab extends HTMLElement {
                 button {
                     width: 48px;
                     height: 48px;
-                    border-radius: 50%;
+                    border-radius: var(--radius-pill);
                     border: none;
                     background: var(--color-accent-primary);
                     color: var(--color-text-on-accent);
-                    font-size: 24px;
-                    line-height: 1;
                     cursor: pointer;
                     display: flex;
                     align-items: center;
@@ -52,7 +50,7 @@ class PageFab extends HTMLElement {
                     transform: scale(1.08);
                 }
             </style>
-            <button type="button" aria-label="${label}">${icon}</button>
+            <button type="button" aria-label="${label}"><svg-icon icon="${icon}" size="20"></svg-icon></button>
         `;
 
         this.shadowRoot.querySelector('button').addEventListener('click', () => {

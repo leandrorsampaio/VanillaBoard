@@ -26,7 +26,7 @@
 .aiStagedRow__col {
     display: flex;
     align-items: center;
-    gap: var(--space-6);
+    gap: var(--space-8);
     min-width: 0;
     overflow: hidden;
 }
@@ -52,12 +52,12 @@
 /* ---- Title ---- */
 .aiStagedRow__star {
     color: var(--color-accent-warning);
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     flex-shrink: 0;
 }
 
 .aiStagedRow__title {
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-medium);
     color: var(--color-text-primary);
     white-space: nowrap;
@@ -69,11 +69,11 @@
 .aiStagedRow__epicPill {
     display: inline-block;
     padding: var(--space-2) var(--space-8);
-    border-radius: 10px;
-    font-size: var(--text-sm);
+    border-radius: var(--radius-pill);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-semibold);
     --epic-fill: color-mix(in srgb, var(--epic-color, currentColor), #fff var(--epic-lighten, 0%));
-    color: var(--epic-fill);
+    color: color-mix(in srgb, var(--epic-fill) 45%, var(--color-text-primary));
     background: color-mix(in srgb, var(--epic-fill) var(--epic-tint, 12%), transparent);
     white-space: nowrap;
     overflow: hidden;
@@ -83,12 +83,12 @@
 
 /* ---- Category ---- */
 .aiStagedRow__categoryIcon {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     flex-shrink: 0;
 }
 
 .aiStagedRow__categoryName {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-secondary);
     white-space: nowrap;
     overflow: hidden;
@@ -98,7 +98,7 @@
 /* ---- Buttons ---- */
 .aiStagedRow__btn {
     padding: var(--space-4) var(--space-8);
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-medium);
     font-family: inherit;
     border: 1px solid var(--color-border);
@@ -139,10 +139,10 @@
 .aiStagedRow__attachments {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
-    margin-left: var(--space-6, 6px);
+    gap: var(--space-4);
+    margin-left: var(--space-8);
     color: var(--color-text-tertiary, #9ca3af);
-    font-size: var(--text-sm, 11px);
+    font-size: var(--text-small);
 }
 
 .aiStagedRow__attachments[hidden] {

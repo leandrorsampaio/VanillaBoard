@@ -14,6 +14,7 @@
 .archiveRow__header {
     display: flex;
     align-items: center;
+    gap: var(--space-12);
     padding: 0 var(--space-12);
     min-height: 44px;
     cursor: pointer;
@@ -28,7 +29,7 @@
 .archiveRow__col {
     display: flex;
     align-items: center;
-    gap: var(--space-6);
+    gap: var(--space-8);
     min-width: 0;
     overflow: hidden;
 }
@@ -48,7 +49,7 @@
 .archiveRow__col--date {
     flex: var(--archive-col-date, 1);
     min-width: 96px;
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-secondary);
     white-space: nowrap;
 }
@@ -62,12 +63,12 @@
 /* ---- Title ---- */
 .archiveRow__star {
     color: var(--color-accent-warning);
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     flex-shrink: 0;
 }
 
 .archiveRow__title {
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-medium);
     color: var(--color-text-primary);
     white-space: nowrap;
@@ -79,11 +80,11 @@
 .archiveRow__epicPill {
     display: inline-block;
     padding: var(--space-2) var(--space-8);
-    border-radius: 10px;
-    font-size: var(--text-sm);
+    border-radius: var(--radius-pill);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-semibold);
     --epic-fill: color-mix(in srgb, var(--epic-color, currentColor), #fff var(--epic-lighten, 0%));
-    color: var(--epic-fill);
+    color: color-mix(in srgb, var(--epic-fill) 45%, var(--color-text-primary));
     background: color-mix(in srgb, var(--epic-fill) var(--epic-tint, 12%), transparent);
     white-space: nowrap;
     overflow: hidden;
@@ -93,12 +94,16 @@
 
 /* ---- Category ---- */
 .archiveRow__categoryIcon {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     flex-shrink: 0;
 }
 
+.archiveRow__categoryIcon:empty {
+    display: none;
+}
+
 .archiveRow__categoryName {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-secondary);
     white-space: nowrap;
     overflow: hidden;
@@ -107,8 +112,8 @@
 
 /* ---- Buttons ---- */
 .archiveRow__restoreBtn {
-    padding: var(--space-4) var(--space-10);
-    font-size: var(--text-base);
+    padding: var(--space-4) var(--space-12);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-medium);
     font-family: inherit;
     border: 1px solid var(--color-border);
@@ -147,9 +152,7 @@
 }
 
 .archiveRow__chevron {
-    font-size: var(--text-xs);
     transition: transform 0.15s;
-    display: inline-block;
 }
 
 .archiveRow__chevron.--open {
@@ -166,22 +169,22 @@
 }
 
 .archiveRow__panelInner {
-    padding: var(--space-12) var(--space-16) 14px;
+    padding: var(--space-12) var(--space-16) var(--space-12);
     border-top: 1px solid var(--color-border);
     display: flex;
     flex-direction: column;
-    gap: var(--space-10);
+    gap: var(--space-8);
 }
 
 .archiveRow__desc {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-secondary);
     line-height: 1.6;
     white-space: pre-wrap;
 }
 
 .archiveRow__meta {
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     color: var(--color-text-tertiary);
     display: flex;
     gap: var(--space-16);
@@ -194,18 +197,16 @@
 }
 
 .archiveRow__logTitle {
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-semibold);
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
     color: var(--color-text-tertiary);
     margin-bottom: var(--space-4);
 }
 
 .archiveRow__logEntry {
-    font-size: var(--text-base);
+    font-size: var(--text-small);
     color: var(--color-text-secondary);
-    padding: 3px 0;
+    padding: var(--space-4) 0;
     border-bottom: 1px solid var(--color-bg-tertiary);
 }
 
@@ -215,8 +216,8 @@
 
 .archiveRow__logDate {
     color: var(--color-text-tertiary);
-    font-size: var(--text-sm);
-    margin-right: var(--space-6);
+    font-size: var(--text-small);
+    margin-right: var(--space-8);
 }
 
 /* Attachments in the expanded panel — read-only download links */
@@ -224,8 +225,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--space-8, 8px);
-    margin-top: var(--space-8, 8px);
+    gap: var(--space-8);
+    margin-top: var(--space-8);
 }
 
 .archiveRow__attachments:empty {
@@ -234,21 +235,19 @@
 
 .archiveRow__attachmentsTitle {
     color: var(--color-text-tertiary, #9ca3af);
-    font-size: var(--text-sm, 11px);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-medium, 500);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
 }
 
 .archiveRow__attachment {
     display: inline-flex;
     align-items: baseline;
-    gap: var(--space-6, 6px);
-    padding: 2px var(--space-8, 8px);
+    gap: var(--space-8);
+    padding: var(--space-2) var(--space-8);
     border: 1px solid var(--color-border, #e5e7eb);
-    border-radius: var(--radius-sm, 4px);
+    border-radius: var(--radius-sm);
     color: var(--color-accent-primary, #1a73e8);
-    font-size: var(--text-base, 12px);
+    font-size: var(--text-small);
     text-decoration: none;
 }
 
@@ -258,7 +257,7 @@
 
 .archiveRow__attachmentSize {
     color: var(--color-text-tertiary, #9ca3af);
-    font-size: var(--text-sm, 11px);
+    font-size: var(--text-small);
 }
 
 .archiveRow__restoreBtn,
@@ -270,7 +269,7 @@
 @media (max-width: 720px) {
     .archiveRow__header {
         flex-wrap: wrap;
-        gap: var(--space-4) var(--space-10);
+        gap: var(--space-4) var(--space-8);
         padding: var(--space-12);
     }
 

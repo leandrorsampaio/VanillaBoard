@@ -20,7 +20,7 @@ export function renderCategoryFilters(pickerEl) {
     pickerEl.style.display = '';
 
     const items = [
-        { value: '', label: 'All categories' },
+        { value: '', label: 'Categories' },
         ...categories.map(cat => ({ value: String(cat.id), label: cat.name, icon: cat.icon }))
     ];
     pickerEl.setItems(items);
@@ -105,7 +105,7 @@ export function applyAllFilters() {
  */
 export function renderEpicFilter(pickerEl) {
     const items = [
-        { value: '', label: 'All epics' },
+        { value: '', label: 'Epics' },
         ...epics.map(epic => ({ value: epic.id, label: epic.name, color: epic.color }))
     ];
     pickerEl.setItems(items);

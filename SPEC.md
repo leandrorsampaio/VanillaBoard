@@ -1,6 +1,6 @@
 # SPEC — Project Specification
 
-**Version:** 2.68.0
+**Version:** 2.69.0
 **Last Updated:** 2026-11-12
 
 ---
@@ -662,6 +662,24 @@ Files attached to tasks. Metadata lives on the task object (`attachments[]`), by
 
 **Snoze visibility is CSS-driven (not JS):** snoozed `task-card` elements receive the class `--snoozed` from `createTaskCard()`. The `task-card.css` `:host(.--snoozed)` rule reads CSS custom properties `--snoozed-card-display` and `--snoozed-card-opacity` that are defined on `:root` and overridden by `.kanban.--showSnoozed` (toggle active) and `body.--snoozeTransparent` (transparent mode). These custom properties inherit through Shadow DOM boundaries, so no JS traversal is needed. `task-card.css` also has `:host([hidden]) { display: none !important }` to keep filter-hidden cards hidden regardless of snooze state.
 
+### Design system
+
+Tokens live in `:root` in `public/styles.css`, each with a comment saying its one job. The live reference is `/:alias/design-system`.
+
+| What | Tokens | Rule |
+|---|---|---|
+| Text | `--text-small` 12, `--text-body` 14, `--text-heading` 16, `--text-page` 20, `--text-figure` 28 | One job each. `--text-tab` (10) is only for the phone's bottom bar; `--text-field` is for what you type into. |
+| Weight | `--font-weight-regular` 400, `-medium` 500, `-semibold` 600 | Reading, pressing, headings and buttons. |
+| Gaps | `--space-2/4/8/12/16/24/32` | The closer two things belong, the smaller the gap. |
+| Corners | `--radius-sm` 4, `-md` 6, `-lg` 8, `-pill` | The bigger the box, the rounder. |
+| Lines | 1px; 2px active tab and focus; 3px epic or message edge | Dashed means "not final yet". |
+| Icons | `<svg-icon>` only, no text characters as buttons | `trash` deletes, `x-lg` closes, a star is priority. |
+
+- No capitals and no letter spacing. Labels are in sentence case.
+- `tests/unit/design-system.test.js` fails on any size, gap or corner outside the scale and on undefined tokens.
+- Settings lists share one delete-button rule; on the config page their rows are separated by a line, not a box.
+- `svg-icon` ignores pointer events, so a click always lands on the button around it. `RETIRED_NAMES` maps icon names older installs saved with their default categories.
+
 ### Theming (Light / Dark / multiple themes)
 - **Model — flat named themes.** A theme is a single, self-contained *appearance*; it simply IS light or dark (the VS Code model). "Dark mode" is not a property a theme has. The registry is `THEMES` in `constants.js` — each entry `{ id, name, appearance: 'light'|'dark' }`. Built-ins: **Light** (cool, the base), **Paper** (warm light), **Dark** (warm dark), **Slate** (cool dark), **Dim** (soft dark), **High Contrast**. Adding a theme = one registry entry + one `[data-theme="<id>"]` block.
 - **Mechanism:** the resolved theme id is applied as `data-theme="<id>"` on `<html>`. The base `:root` token values ARE the `light` theme (so id `light` needs no block; `:root` declares `color-scheme: light`). Every other theme is a `[data-theme="<id>"]` block overriding only colour tokens. No component CSS is theme-specific — every themed value reaches Shadow DOM through inherited custom properties (attribute selectors can't cross the shadow boundary, so a per-theme value MUST be a token).
@@ -689,11 +707,11 @@ Files attached to tasks. Metadata lives on the task object (`attachments[]`), by
 - `config-page.js` → `initConfigPage(pageViewEl, { elements })`: parallel fetches columns/epics/categories, renders all sections.
 - **Sections (tab order):** Columns, Epics, Categories, General, Daily Checklist, AI Assistant, Profiles (below a divider).
 - **CRUD sections** (columns, epics, categories, profiles): auto-save on blur/change (same behavior as the old modals). Delete uses confirmation modals from `index.html`.
-- **Columns section** carries two per-column checkboxes: *Archive btn* (`hasArchive`) and *Celebrate* (`celebrate`, the confetti burst). The row is `flex-wrap: wrap` and the name input has a `min-width` so two toggles can't crush it on a narrow window.
+- **Columns section** carries two per-column checkboxes: *Archive button* (`hasArchive`) and *Confetti* (`celebrate`, the confetti burst). The row is `flex-wrap: wrap` and the name input has a `min-width` so two toggles can't crush it on a narrow window.
 - **General Settings and Checklist:** manual Save button. Changes take effect on the board when user navigates back (board re-initializes and calls `loadGeneralConfig()`).
 - **Appearance (General section):** theme radios at the top of the General panel, generated from the `THEMES` registry plus an Auto option (Auto / Light / Paper / Dark / Slate / Dim / High Contrast) — per profile, applies instantly on change (no Save button), persisted to `{alias}:theme`. Each radio shows a **preview swatch** between the radio and label: a `.themeSwatch` carrying `data-theme="<id>"` so plain `var(--color-*)` inside it resolve to *that* theme's tokens (the `[data-theme]` blocks are attribute selectors, hence the `:root, [data-theme="light"]` alias so Light previews too). The swatch is three equal bands — `--color-bg-primary` / `-secondary` / `-tertiary`; Auto instead shows a light/dark split (two halves carrying `data-theme="light"`/`"dark"`). See Non-obvious Behaviors § Theming.
 - **Your Data (General section):** a read-only line names the storage in use ("Storage: JSON files" / "SQLite database", from `GET /api/install`) with the `--migrate-storage` command for the other kind. Three buttons in a `.generalConfig__dataActions` row: **Export this profile** calls `GET /api/:profile/export` and downloads `vanilla-board-{alias}-{date}.json` (read-only, nothing imports it); **Export everything** calls `GET /api/backup`, adds `themes: { alias: theme }` from each profile's `{alias}:theme` (themes live in localStorage, not on the server) and downloads `vanilla-board-backup-{date}.json`; **Import backup…** opens a hidden file input, counts the chosen file's profiles, tasks and archived tasks, and asks in `.js-backupImportConfirmModal` (index.html) that it replaces everything and cannot be undone. **Replace everything** posts the file's text as is, restores the themes it carried (only for aliases in the bundle, only known theme ids or `auto`), toasts and goes to `/` (the default profile) after 1.5 s. A helper line says the file contains the AI key and no attachments.
-- **AI Configuration:** two-panel list/form inline (same UX as the old modal).
+- **AI Assistant:** two-panel list/form inline (same UX as the old modal).
 - **Profiles:** inline CRUD section (add, rename, recolor, change letters, set default, delete with confirmation). Deleting the active profile navigates to the first remaining profile's config page.
 - **Nav-sidebar:** gear icon at bottom is now a nav link (`data-page="config"`), no more config submenu.
 - **No nested scrollbars:** editor lists inside config page have `max-height`/`overflow` overridden to `none`/`visible`.
@@ -1141,7 +1159,7 @@ Global one-line capture bar (`public/components/quick-capture/`). Present in `in
 
 ### `<page-fab>`
 ```html
-<page-fab label="Add task" icon="+"></page-fab>
+<page-fab label="Add task" icon="plus-lg"></page-fab>
 ```
 - Inline Web Component (no external .html/.css) — reusable floating action button for list pages
 - **Attributes:** `label` (aria-label, default "Add"), `icon` (button text, default "+")

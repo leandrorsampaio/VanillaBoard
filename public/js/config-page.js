@@ -53,7 +53,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
                 <button class="configPage__navItem" data-tab="epics">Epics</button>
                 <button class="configPage__navItem" data-tab="categories">Categories</button>
                 <button class="configPage__navItem" data-tab="general">General</button>
-                <button class="configPage__navItem" data-tab="checklist">Daily Checklist</button>
+                <button class="configPage__navItem" data-tab="checklist">Daily checklist</button>
                 <button class="configPage__navItem" data-tab="ai">AI Assistant</button>
                 <div class="configPage__navDivider"></div>
                 <button class="configPage__navItem" data-tab="profiles">Profiles</button>
@@ -70,7 +70,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
                         <div class="boardConfigEditor__form">
                             <div class="boardConfigEditor__formRow">
                                 <input type="text" class="boardConfigEditor__nameInput js-cfg-columnNameInput" placeholder="New column name" />
-                                <button type="button" class="btn --save js-cfg-columnAddBtn">Add Column</button>
+                                <button type="button" class="btn --save js-cfg-columnAddBtn">Add column</button>
                             </div>
                             <div class="boardConfigEditor__error js-cfg-columnError" style="display: none;"></div>
                         </div>
@@ -87,7 +87,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
                             <div class="epicsEditor__formRow">
                                 <input type="text" class="epicsEditor__nameInput js-cfg-epicNameInput" placeholder="Epic name" />
                                 <custom-picker type="color" placeholder="Select color" columns="5" class="js-cfg-epicColorSelect"></custom-picker>
-                                <button type="button" class="btn --save js-cfg-epicAddBtn">Add Epic</button>
+                                <button type="button" class="btn --save js-cfg-epicAddBtn">Add epic</button>
                             </div>
                             <div class="epicsEditor__alias js-cfg-epicAliasPreview"></div>
                             <div class="epicsEditor__colorError js-cfg-epicColorError" style="display: none;"></div>
@@ -105,7 +105,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
                             <div class="categoriesEditor__formRow">
                                 <input type="text" class="categoriesEditor__nameInput js-cfg-categoryNameInput" placeholder="Category name" />
                                 <custom-picker type="icon" placeholder="Select icon" columns="7" class="js-cfg-categoryIconSelect"></custom-picker>
-                                <button type="button" class="btn --save js-cfg-categoryAddBtn">Add Category</button>
+                                <button type="button" class="btn --save js-cfg-categoryAddBtn">Add category</button>
                             </div>
                             <div class="categoriesEditor__error js-cfg-categoryError" style="display: none;"></div>
                         </div>
@@ -120,7 +120,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
                     <div class="generalConfig">
                         <div class="generalConfig__section">
                             <h4 class="generalConfig__sectionTitle">Appearance</h4>
-                            <p class="generalConfig__panelHint" style="margin-bottom:12px">Theme for this profile — applies instantly. "Auto" follows your system setting (light/dark).</p>
+                            <p class="generalConfig__panelHint">Theme for this profile — applies instantly. "Auto" follows your system setting (light/dark).</p>
                             <div class="generalConfig__options">
                                 ${[{ value: 'auto', label: 'Auto (follow system)', auto: true }, ...THEMES.map(t => ({ value: t.id, label: t.name }))]
                                     .map(o => {
@@ -136,24 +136,24 @@ export async function initConfigPage(pageViewEl, { elements }) {
                             </div>
                         </div>
                         <div class="generalConfig__section">
-                            <h4 class="generalConfig__sectionTitle">Interface Visibility</h4>
+                            <h4 class="generalConfig__sectionTitle">What to show</h4>
                             <div class="generalConfig__options">
                                 <label class="generalConfig__option">
                                     <input type="checkbox" class="js-cfg-showDailyChecklist">
-                                    <span>Show Daily Checklist</span>
+                                    <span>Show daily checklist</span>
                                 </label>
                                 <label class="generalConfig__option">
                                     <input type="checkbox" class="js-cfg-showNotes">
-                                    <span>Show Notes</span>
+                                    <span>Show notes</span>
                                 </label>
                             </div>
                         </div>
                         <div class="generalConfig__section">
-                            <h4 class="generalConfig__sectionTitle">Snoozed Tasks Display</h4>
+                            <h4 class="generalConfig__sectionTitle">Snoozed tasks</h4>
                             <div class="generalConfig__options">
                                 <label class="generalConfig__option">
                                     <input type="radio" name="cfgSnoozeVisibility" value="hidden">
-                                    <span>Hidden — use "Show Snoozed" button to reveal</span>
+                                    <span>Hidden — use "Show snoozed" button to reveal</span>
                                 </label>
                                 <label class="generalConfig__option">
                                     <input type="radio" name="cfgSnoozeVisibility" value="transparent">
@@ -162,8 +162,8 @@ export async function initConfigPage(pageViewEl, { elements }) {
                             </div>
                         </div>
                         <div class="generalConfig__section">
-                            <h4 class="generalConfig__sectionTitle">Deadline Urgency Thresholds</h4>
-                            <p class="generalConfig__panelHint" style="margin-bottom:12px">Deadline chip changes color when the task is due within these hours.</p>
+                            <h4 class="generalConfig__sectionTitle">Deadline colours</h4>
+                            <p class="generalConfig__panelHint">Deadline chip changes color when the task is due within these hours.</p>
                             <div class="generalConfig__thresholds">
                                 <div class="generalConfig__thresholdRow">
                                     <span class="generalConfig__thresholdLabel --urgent">Urgent (red)</span>
@@ -181,10 +181,10 @@ export async function initConfigPage(pageViewEl, { elements }) {
                             <button type="button" class="btn --save js-cfg-generalSave">Save</button>
                         </div>
                         <div class="generalConfig__section">
-                            <h4 class="generalConfig__sectionTitle">Your Data</h4>
-                            <p class="configPage__panelHint js-cfg-dataHint" style="margin-bottom:12px">Everything lives on your machine (<code>data/</code> folder — copy it to back up). "Export this profile" downloads one profile's data as a single JSON file.</p>
-                            <p class="configPage__panelHint js-cfg-storageInfo" style="margin-bottom:12px"></p>
-                            <p class="configPage__panelHint" style="margin-bottom:12px">"Export everything" saves every profile, task and setting in this install to one file; "Import backup" replaces this install's data with such a file — to move to another install, or to restore. The file contains your AI API key, so keep it private. File attachments are not included.</p>
+                            <h4 class="generalConfig__sectionTitle">Your data</h4>
+                            <p class="configPage__panelHint js-cfg-dataHint">Everything lives on your machine (<code>data/</code> folder — copy it to back up). "Export this profile" downloads one profile's data as a single JSON file.</p>
+                            <p class="configPage__panelHint js-cfg-storageInfo"></p>
+                            <p class="configPage__panelHint">"Export everything" saves every profile, task and setting in this install to one file; "Import backup" replaces this install's data with such a file — to move to another install, or to restore. The file contains your AI API key, so keep it private. File attachments are not included.</p>
                             <div class="generalConfig__dataActions">
                                 <button type="button" class="btn js-cfg-exportData">Export this profile</button>
                                 <button type="button" class="btn js-cfg-exportBackup">Export everything</button>
@@ -197,13 +197,13 @@ export async function initConfigPage(pageViewEl, { elements }) {
 
                 <!-- Panel: Checklist -->
                 <div class="configPage__panel" data-panel="checklist">
-                    <h3 class="configPage__panelTitle">Daily Checklist</h3>
+                    <h3 class="configPage__panelTitle">Daily checklist</h3>
                     <p class="configPage__panelHint">Add tasks to your daily checklist. Optionally add a URL to open when clicking the link icon.</p>
                     <div class="checklistEditor">
                         <div class="checklistEditor__items js-cfg-checklistItems"></div>
-                        <button type="button" class="checklistEditor__addBtn js-cfg-checklistAddBtn">+ Add Item</button>
+                        <button type="button" class="checklistEditor__addBtn js-cfg-checklistAddBtn">+ Add item</button>
                         <div class="configPage__actions">
-                            <button type="button" class="btn --save js-cfg-checklistSave">Save Checklist</button>
+                            <button type="button" class="btn --save js-cfg-checklistSave">Save checklist</button>
                         </div>
                     </div>
                 </div>
@@ -322,7 +322,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
                                 <input type="text" class="profilesEditor__nameInput js-cfg-profileNameInput" placeholder="Profile name" />
                                 <input type="text" class="profilesEditor__lettersInput js-cfg-profileLettersInput" placeholder="AB" maxlength="3" />
                                 <custom-picker type="color" placeholder="Select color" columns="5" class="js-cfg-profileColorSelect"></custom-picker>
-                                <button type="button" class="btn --save js-cfg-profileAddBtn">Add Profile</button>
+                                <button type="button" class="btn --save js-cfg-profileAddBtn">Add profile</button>
                             </div>
                             <div class="profilesEditor__alias js-cfg-profileAliasPreview"></div>
                             <div class="profilesEditor__error js-cfg-profileError" style="display: none;"></div>
@@ -398,18 +398,18 @@ export async function initConfigPage(pageViewEl, { elements }) {
 
         colList.innerHTML = boardColumns.map((col, idx) => `
             <div class="boardConfigEditor__item" data-col-id="${escapeHtml(col.id)}" draggable="true">
-                <span class="boardConfigEditor__dragHandle" title="Drag to reorder">⠿</span>
+                <span class="boardConfigEditor__dragHandle" title="Drag to reorder"><svg-icon icon="grip-vertical" size="16"></svg-icon></span>
                 <span class="boardConfigEditor__badge ${idx === 0 ? '--default' : ''}">${idx === 0 ? 'Default' : ''}</span>
                 <input type="text" class="boardConfigEditor__itemName js-colItemName" value="${escapeHtml(col.name)}" data-col-id="${escapeHtml(col.id)}" />
-                <label class="boardConfigEditor__archiveToggle" title="Show Archive button on this column">
+                <label class="boardConfigEditor__archiveToggle" title="Show an Archive button on this column">
                     <input type="checkbox" class="js-colArchiveToggle" data-col-id="${escapeHtml(col.id)}" ${col.hasArchive ? 'checked' : ''} />
-                    <span>Archive btn</span>
+                    <span>Archive button</span>
                 </label>
                 <label class="boardConfigEditor__archiveToggle" title="Play a confetti burst when a task lands in this column">
                     <input type="checkbox" class="js-colCelebrateToggle" data-col-id="${escapeHtml(col.id)}" ${col.celebrate ? 'checked' : ''} />
-                    <span>Celebrate</span>
+                    <span>Confetti</span>
                 </label>
-                <button class="boardConfigEditor__deleteBtn js-colDeleteBtn" data-col-id="${escapeHtml(col.id)}" title="Delete column">&times;</button>
+                <button class="boardConfigEditor__deleteBtn js-colDeleteBtn" data-col-id="${escapeHtml(col.id)}" title="Delete column" aria-label="Delete column"><svg-icon icon="trash" size="16"></svg-icon></button>
             </div>
         `).join('');
 
@@ -614,7 +614,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
                         <span class="epicsEditor__itemAlias">Alias: ${escapeHtml(epic.alias)}</span>
                     </div>
                     <span class="js-epicItemColorSlot" data-epic-id="${escapeHtml(epic.id)}"></span>
-                    <button class="epicsEditor__deleteBtn js-epicDeleteBtn" data-epic-id="${escapeHtml(epic.id)}" title="Delete epic">&times;</button>
+                    <button class="epicsEditor__deleteBtn js-epicDeleteBtn" data-epic-id="${escapeHtml(epic.id)}" title="Delete epic" aria-label="Delete epic"><svg-icon icon="trash" size="16"></svg-icon></button>
                 </div>
                 <div class="epicsEditor__itemContext">
                     <label class="epicsEditor__contextField">
@@ -801,7 +801,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
                 </div>
                 <span class="js-catItemIconSlot" data-category-id="${escapeHtml(cat.id)}"></span>
                 ${cat.id !== DEFAULT_CATEGORY_ID
-                    ? `<button class="categoriesEditor__deleteBtn js-catDeleteBtn" data-category-id="${escapeHtml(cat.id)}" title="Delete category">&times;</button>`
+                    ? `<button class="categoriesEditor__deleteBtn js-catDeleteBtn" data-category-id="${escapeHtml(cat.id)}" title="Delete category" aria-label="Delete category"><svg-icon icon="trash" size="16"></svg-icon></button>`
                     : '<div style="width: 36px;"></div>'}
             </div>
         `).join('');
@@ -1094,7 +1094,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
             <div class="checklistEditor__row" data-index="${i}">
                 <input type="text" class="checklistEditor__textInput" value="${escapeHtml(item.text)}" placeholder="Task text" />
                 <input type="text" class="checklistEditor__urlInput" value="${escapeHtml(item.url || '')}" placeholder="URL (optional)" />
-                <button type="button" class="checklistEditor__removeBtn" data-index="${i}">&times;</button>
+                <button type="button" class="checklistEditor__removeBtn" data-index="${i}" title="Remove item" aria-label="Remove item"><svg-icon icon="trash" size="16"></svg-icon></button>
             </div>
         `).join('');
 
@@ -1220,8 +1220,9 @@ export async function initConfigPage(pageViewEl, { elements }) {
             const delBtn = document.createElement('button');
             delBtn.type = 'button';
             delBtn.className = 'aiConfig__entryBtn aiConfig__entryBtn--delete';
-            delBtn.textContent = '✕';
+            delBtn.innerHTML = '<svg-icon icon="trash" size="16"></svg-icon>';
             delBtn.title = 'Delete';
+            delBtn.setAttribute('aria-label', `Delete ${cfg.name}`);
             delBtn.addEventListener('click', async () => {
                 if (aiConfigState.configs.length <= 1) { toaster.error('Cannot delete the last configuration'); return; }
                 const result = await deleteAiConfigEntryApi(cfg.id);
@@ -1385,7 +1386,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
                 </div>
                 <div class="skillsEditor__itemActions">
                     <button type="button" class="aiConfig__entryBtn js-skillEdit" data-id="${escapeHtml(skill.id)}">Edit</button>
-                    <button type="button" class="aiConfig__entryBtn aiConfig__entryBtn--delete js-skillDelete" data-id="${escapeHtml(skill.id)}" title="Delete">&times;</button>
+                    <button type="button" class="aiConfig__entryBtn aiConfig__entryBtn--delete js-skillDelete" data-id="${escapeHtml(skill.id)}" title="Delete" aria-label="Delete"><svg-icon icon="trash" size="16"></svg-icon></button>
                 </div>
             </div>
         `).join('');
@@ -1517,7 +1518,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
                     ${memory.approved
                         ? `<span class="memoryEditor__source">${memory.source === 'ai' ? 'suggested' : 'yours'}</span>`
                         : `<button type="button" class="btn --primary --sm js-memoryApprove" data-memory-id="${escapeHtml(memory.id)}">Remember this</button>`}
-                    <button type="button" class="memoryEditor__deleteBtn js-memoryDelete" data-memory-id="${escapeHtml(memory.id)}" title="Forget">&times;</button>
+                    <button type="button" class="memoryEditor__deleteBtn js-memoryDelete" data-memory-id="${escapeHtml(memory.id)}" title="Forget" aria-label="Forget"><svg-icon icon="trash" size="16"></svg-icon></button>
                 </div>
             </div>
         `).join('');
@@ -1703,7 +1704,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
                 </div>
                 <input type="text" class="profilesEditor__itemLetters js-profItemLetters" value="${escapeHtml(profile.letters)}" data-profile-id="${escapeHtml(profile.id)}" maxlength="3" />
                 <span class="js-profItemColorSlot" data-profile-id="${escapeHtml(profile.id)}"></span>
-                <button class="profilesEditor__deleteBtn js-profDeleteBtn" data-profile-id="${escapeHtml(profile.id)}" title="Delete profile">&times;</button>
+                <button class="profilesEditor__deleteBtn js-profDeleteBtn" data-profile-id="${escapeHtml(profile.id)}" title="Delete profile" aria-label="Delete profile"><svg-icon icon="trash" size="16"></svg-icon></button>
             </div>
         `).join('');
 

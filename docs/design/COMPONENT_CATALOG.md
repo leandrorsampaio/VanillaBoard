@@ -115,7 +115,7 @@ Shadow DOM component.
 ```
 .column
   .column__header
-    h2.column__title           ← column name, uppercase, 11px, 1.5px letter-spacing
+    h2.column__title           ← column name, --text-body, semibold
     .column__actions           ← slotted buttons from light DOM
   .column__list                ← task cards container, flex column, gap (SCROLLS)
   .column__celebration         ← confetti layer, 16 particles, absolute, above the list
@@ -216,7 +216,7 @@ The daily checklist and notes widget are slotted into the nav rail's slide-out p
 Shadow DOM component.
 
 ```
-h3                              ← "Daily Checklist", uppercase, 11px, grey
+h3                              ← "Daily checklist", --text-small, grey
 ul
   li.dailyChecklist__item       ← 12px padding, border-bottom 1px
     input[type="checkbox"]
@@ -239,7 +239,7 @@ Shadow DOM component.
 
 ```
 .notes__header
-  h3                            ← "Notes", uppercase, 11px, grey
+  h3                            ← "Notes", --text-small, grey
   .notes__status                ← "Saving..." / "Saved" indicator
 .notes__textarea                ← auto-save textarea, debounced 500ms
 ```
@@ -275,7 +275,7 @@ Renders a row of column headers. Column widths controlled by CSS custom properti
 
 | State | Visual |
 |-------|--------|
-| Column header default | Grey text, uppercase, small font |
+| Column header default | Grey text, --text-small |
 | Sortable hover | Cursor pointer, slightly darker text |
 | Active sort ascending | Arrow indicator pointing up |
 | Active sort descending | Arrow indicator pointing down |
@@ -557,7 +557,7 @@ Global one-line capture bar. Present on every page, opened with `c`. **Not a mod
 .quickCapture__backdrop        ← dims the page, click to dismiss
 .quickCapture__bar             ← 560px max, fixed at 18vh (high, not centred)
   svg-icon (lightning, 16)
-  .quickCapture__input         ← "What needs doing?", --text-xl
+  .quickCapture__input         ← "What needs doing?", --text-heading
   kbd "Enter"
 .quickCapture__hint            ← optional transient line under the bar
 ```
@@ -606,7 +606,7 @@ Stakeholder renders beside the epic name in tertiary text: it's what makes the g
   .modal__content                ← white bg, border, radius, shadow
     .modal__header
       h2 (slot="title")          ← modal title
-      .modal__closeBtn           ← "×" close button
+      .modal__closeBtn           ← ✕ icon
     .modal__body (default slot)  ← modal content
 ```
 
@@ -632,7 +632,7 @@ Size: large. The most complex modal. The **header is the inline-editable task ti
     .taskForm__col--side           ← right column
       .taskForm__priorityToggle    ← Priority STAR toggle (hidden checkbox; star is muted when off, yellow when on)
       .taskForm__pointsSelector    ← story point pills (1/2/3/5/8/13); toggleable — click the selected value again to clear. The 13 pill is dashed: it is the ceiling, and there is deliberately no 21
-      .taskForm__epicSelector      ← clickable epic pills using the task-card epic-bar colour standard (tinted bg + epic-colour label via color-mix); dimmed when unselected, full opacity when selected (no border); toggleable — click the selected epic again to clear it (no "No epic" pill)
+      .taskForm__epicSelector      ← clickable epic pills using the task-card epic-bar colour standard (tinted bg + epic-colour label via color-mix); a ring marks the chosen one; toggleable — click the selected epic again to clear it (no "No epic" pill)
       .taskForm__categorySelector  ← Pill-style radio buttons (one per category, grid layout)
       .taskForm__scheduleSection   ← <details>, collapsed by default; its summary names a set deadline so collapsing cannot hide one
         .taskForm__scheduleRow     ← datetime input + quick buttons (+1h, +3h, +1d, Morning, Next Monday)
@@ -653,7 +653,7 @@ Size: large. The most complex modal. The **header is the inline-editable task ti
 
 **Category selector:** Grid of pill-shaped radio buttons. Each shows icon + category name. Selected pill has accent bg. Category 1 included but badge hidden on cards.
 
-**Epic pills (`.taskForm__epicSelector`):** clickable, **toggleable** single-select list (not a dropdown) — one pill per epic; clicking the selected epic again clears it (no epic), so there's no separate "No epic" pill. Default = nothing selected = no epic. Each pill uses the **same colour standard as the task-card epic bar** — a tinted background + the epic colour as the label (`--epic-color` set inline; CSS does the tint via `color-mix` with `--epic-tint`/`--epic-lighten`, so it adapts in dark mode). State (opacity only, no border): **unselected = 0.5** (dimmed), hover = 0.75, **selected = full opacity**. The toggle-off (radios don't natively un-check) is wired in `app.js` via a mousedown/click pair.
+**Epic pills (`.taskForm__epicSelector`):** clickable, **toggleable** single-select list (not a dropdown) — one pill per epic; clicking the selected epic again clears it (no epic), so there's no separate "No epic" pill. Default = nothing selected = no epic. Each pill uses the **same colour standard as the task-card epic bar** — a tinted background + the epic colour as the label (`--epic-color` set inline; CSS does the tint via `color-mix` with `--epic-tint`/`--epic-lighten`, so it adapts in dark mode). State: hover = a 1px ring in the epic colour, **selected = a 2px ring**. The others are never faded: faded reads as disabled. The toggle-off (radios don't natively un-check) is wired in `app.js` via a mousedown/click pair.
 
 **Quick datetime buttons:** `+1h`, `+3h`, `+1d`, `Morning` (next 9am), `Next Monday` (next Monday 9am). Click sets the datetime input value.
 
@@ -764,7 +764,7 @@ Section 3: Deadline Urgency Thresholds
 [Save button]
 ```
 
-### 6.7 AI Configuration — inline on Config page
+### 6.7 AI Assistant — inline on Config page
 
 Size: default.
 

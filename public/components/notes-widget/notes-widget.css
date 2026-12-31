@@ -9,9 +9,7 @@
 }
 
 h3 {
-    font-size: var(--text-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    font-size: var(--text-small);
     color: var(--color-text-tertiary, #9ca3af);
     margin-bottom: 0;
     font-weight: var(--font-weight-semibold);
@@ -25,10 +23,8 @@ h3 {
 }
 
 .notes__status {
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-medium);
-    text-transform: none;
-    letter-spacing: 0;
     opacity: 0;
     transition: opacity 0.2s;
     white-space: nowrap;
@@ -58,7 +54,7 @@ h3 {
     min-height: var(--size-surface-md);
     padding: var(--space-16);
     border: 1px solid var(--color-border, #e5e7eb);
-    border-radius: var(--radius-md, 6px);
+    border-radius: var(--radius-md);
     background-color: var(--color-bg-tertiary, #f3f4f6);
     color: var(--color-text-primary, #111827);
     font-size: var(--text-field);

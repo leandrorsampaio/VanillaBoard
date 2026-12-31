@@ -364,7 +364,7 @@ class AssistantDock extends HTMLElement {
             <div class="assistant__convo js-convoRow${c.id === activeId ? ' --current' : ''}" data-convo-id="${escapeHtml(c.id)}" role="button" tabindex="0">
                 <span class="assistant__convoTitle">${escapeHtml(c.title)}</span>
                 <span class="assistant__convoMeta">${escapeHtml(this._relativeTime(c.updatedAt))} · ${c.messageCount} msg${c.messageCount === 1 ? '' : 's'}</span>
-                <button type="button" class="assistant__convoDelete js-convoDelete" data-convo-id="${escapeHtml(c.id)}" title="Delete conversation" aria-label="Delete conversation">&times;</button>
+                <button type="button" class="assistant__convoDelete js-convoDelete" data-convo-id="${escapeHtml(c.id)}" title="Delete conversation" aria-label="Delete conversation"><svg-icon icon="trash" size="16"></svg-icon></button>
             </div>
         `).join('');
     }
@@ -439,7 +439,7 @@ class AssistantDock extends HTMLElement {
             this._showNotice(
                 availability.reason === 'offline'
                     ? `${availability.message} The conversation is still here.`
-                    : `${availability.message || 'AI is not configured.'} Set one up in Config → AI Configuration.`,
+                    : `${availability.message || 'AI is not configured.'} Set one up in Configuration → AI Assistant.`,
                 'unavailable'
             );
             this._inputEl.placeholder = 'AI unavailable';

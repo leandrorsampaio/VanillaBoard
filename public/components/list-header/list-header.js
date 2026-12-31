@@ -43,7 +43,8 @@ class ListHeader extends HTMLElement {
             .listHeader {
                 display: flex;
                 align-items: center;
-                padding: 0 12px;
+                gap: var(--space-12);
+                padding: 0 var(--space-12);
                 height: 36px;
                 background: var(--color-bg-tertiary);
                 border: 1px solid var(--color-border);
@@ -53,11 +54,9 @@ class ListHeader extends HTMLElement {
             .listHeader__col {
                 display: flex;
                 align-items: center;
-                gap: 4px;
-                font-size: 12px;
+                gap: var(--space-4);
+                font-size: var(--text-small);
                 font-weight: 600;
-                text-transform: uppercase;
-                letter-spacing: 0.4px;
                 color: var(--color-text-secondary);
                 white-space: nowrap;
                 overflow: hidden;
@@ -72,7 +71,7 @@ class ListHeader extends HTMLElement {
                 color: var(--color-accent-primary);
             }
             .listHeader__arrow {
-                font-size: 11px;
+                font-size: var(--text-small);
                 opacity: 0.4;
                 flex-shrink: 0;
             }
@@ -111,7 +110,7 @@ class ListHeader extends HTMLElement {
             @media (max-width: 720px) {
                 .listHeader {
                     height: var(--control-height-sm, 28px);
-                    gap: 16px;
+                    gap: var(--space-16);
                 }
                 .listHeader__col[data-col] {
                     flex: 0 1 auto;

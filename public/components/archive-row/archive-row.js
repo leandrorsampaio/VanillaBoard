@@ -209,7 +209,7 @@ class ArchiveRow extends HTMLElement {
                     </div>
                 `).join('');
                 logSectionEl.innerHTML = `
-                    <div class="archiveRow__logTitle">Activity Log</div>
+                    <div class="archiveRow__logTitle">Activity log</div>
                     ${entriesHtml}
                 `;
             } else {

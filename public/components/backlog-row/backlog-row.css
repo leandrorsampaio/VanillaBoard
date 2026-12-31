@@ -14,6 +14,7 @@
 .backlogRow__header {
     display: flex;
     align-items: center;
+    gap: var(--space-12);
     padding: 0 var(--space-12);
     min-height: 44px;
 }
@@ -26,7 +27,7 @@
 .backlogRow__col {
     display: flex;
     align-items: center;
-    gap: var(--space-6);
+    gap: var(--space-8);
     min-width: 0;
     overflow: hidden;
 }
@@ -46,7 +47,7 @@
 .backlogRow__col--date {
     flex: var(--archive-col-date, 1);
     min-width: 96px;
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-secondary);
     white-space: nowrap;
 }
@@ -60,12 +61,12 @@
 /* ---- Title ---- */
 .backlogRow__star {
     color: var(--color-accent-warning);
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     flex-shrink: 0;
 }
 
 .backlogRow__title {
-    font-size: var(--text-lg);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-medium);
     color: var(--color-text-primary);
     white-space: nowrap;
@@ -77,11 +78,11 @@
 .backlogRow__epicPill {
     display: inline-block;
     padding: var(--space-2) var(--space-8);
-    border-radius: 10px;
-    font-size: var(--text-sm);
+    border-radius: var(--radius-pill);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-semibold);
     --epic-fill: color-mix(in srgb, var(--epic-color, currentColor), #fff var(--epic-lighten, 0%));
-    color: var(--epic-fill);
+    color: color-mix(in srgb, var(--epic-fill) 45%, var(--color-text-primary));
     background: color-mix(in srgb, var(--epic-fill) var(--epic-tint, 12%), transparent);
     white-space: nowrap;
     overflow: hidden;
@@ -91,12 +92,16 @@
 
 /* ---- Category ---- */
 .backlogRow__categoryIcon {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     flex-shrink: 0;
 }
 
+.backlogRow__categoryIcon:empty {
+    display: none;
+}
+
 .backlogRow__categoryName {
-    font-size: var(--text-md);
+    font-size: var(--text-body);
     color: var(--color-text-secondary);
     white-space: nowrap;
     overflow: hidden;
@@ -105,8 +110,8 @@
 
 /* ---- Buttons ---- */
 .backlogRow__btn {
-    padding: var(--space-4) var(--space-10);
-    font-size: var(--text-base);
+    padding: var(--space-4) var(--space-12);
+    font-size: var(--text-small);
     font-weight: var(--font-weight-medium);
     font-family: inherit;
     border: 1px solid var(--color-border);
@@ -135,10 +140,10 @@
 .backlogRow__attachments {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
-    margin-left: var(--space-6, 6px);
+    gap: var(--space-4);
+    margin-left: var(--space-8);
     color: var(--color-text-tertiary, #9ca3af);
-    font-size: var(--text-sm, 11px);
+    font-size: var(--text-small);
 }
 
 .backlogRow__attachments[hidden] {
@@ -153,7 +158,7 @@
 @media (max-width: 720px) {
     .backlogRow__header {
         flex-wrap: wrap;
-        gap: var(--space-4) var(--space-10);
+        gap: var(--space-4) var(--space-8);
         padding: var(--space-12);
     }
 

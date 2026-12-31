@@ -585,7 +585,7 @@ export function openConfirmDialog({ title, message, confirmLabel = 'Confirm', ca
 export async function openDeleteConfirmation(elements, render) {
     const task = tasks.find(t => t.id === editingTaskId);
     const confirmed = await openConfirmDialog({
-        title: 'Delete Task',
+        title: 'Delete task',
         message: task
             ? `Delete "${task.title}"? This cannot be undone — unlike archiving, the task is not recoverable.`
             : 'Delete this task? This cannot be undone.',

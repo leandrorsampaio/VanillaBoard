@@ -458,7 +458,7 @@ import {
                 // These are slotted, so they live in the document tree and
                 // styles.css reaches them (see SPEC § slotted styling).
                 addBtn.className = 'btn --primary --sm js-addTaskBtn';
-                addBtn.textContent = '+ Add Task';
+                addBtn.textContent = '+ Add task';
                 columnEl.appendChild(addBtn);
             }
 
@@ -1146,7 +1146,7 @@ import {
         }
 
         const confirmed = await openConfirmDialog({
-            title: 'Archive Tasks',
+            title: 'Archive tasks',
             message: `Archive ${count} task${count !== 1 ? 's' : ''} from "${columnName}"? `
                 + 'They move to the Archive page, where they can be restored at any time.',
             confirmLabel: 'Archive',
@@ -1189,7 +1189,7 @@ import {
                 <button class="toolbar__priorityBtn js-priorityFilterBtn" type="button">★ Priority</button>
                 <button class="toolbar__snoozeBtn js-snoozeToggleBtn" style="display:none;" type="button"></button>
                 <div class="toolbar__divider"></div>
-                <button class="toolbar__privacyBtn js-privacyToggleBtn" type="button">Hide</button>
+                <button class="toolbar__privacyBtn js-privacyToggleBtn" type="button" title="Blur the board so nobody can read it">Blur</button>
             </div>
         `;
         elements.categoryFilter    = mount.querySelector('.js-categoryFilter');
@@ -1348,7 +1348,7 @@ import {
         elements.privacyToggleBtn.addEventListener('click', () => {
             elements.appContainer.classList.toggle('--privacyMode');
             const isHidden = elements.appContainer.classList.contains('--privacyMode');
-            elements.privacyToggleBtn.textContent = isHidden ? 'Show' : 'Hide';
+            elements.privacyToggleBtn.textContent = isHidden ? 'Unblur' : 'Blur';
             elements.privacyToggleBtn.classList.toggle('--active', isHidden);
         });
 
@@ -1514,7 +1514,7 @@ import {
                 } else if (page === 'design-system') {
                     const { initDesignSystemPage } = await import('./js/design-system-page.js');
                     initDesignSystemPage(elements.pageView).catch(err => {
-                        console.error('Design System page error:', err);
+                        console.error('Design system page error:', err);
                         if (elements.toaster) elements.toaster.error('Failed to load design system page');
                     });
                 } else {

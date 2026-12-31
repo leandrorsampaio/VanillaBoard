@@ -12,7 +12,9 @@
 }
 
 .column__header {
-    padding: var(--space-16) var(--space-20) 14px var(--space-20);
+    /* The same height with or without a button in it. */
+    min-height: calc(var(--control-height-sm) + var(--space-24));
+    padding: 0 var(--space-16);
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -20,11 +22,9 @@
 }
 
 .column__title {
-    font-size: var(--text-sm);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-semibold);
-    text-transform: uppercase;
-    letter-spacing: 1.5px;
-    color: var(--color-text-secondary);
+    color: var(--color-text-primary);
 }
 
 .column__actions {
@@ -40,10 +40,10 @@
 
 .column__list {
     flex: 1;
-    padding: var(--space-16);
+    padding: var(--space-12);
     display: flex;
     flex-direction: column;
-    gap: var(--space-10);
+    gap: var(--space-8);
     overflow-y: auto;
     min-height: 100px;
 }
@@ -56,7 +56,7 @@
 .column__dropIndicator {
     height: 2px;
     background-color: var(--color-accent-primary);
-    border-radius: 2px;
+    border-radius: var(--radius-sm);
     flex-shrink: 0;
     animation: indicatorFadeIn 0.15s ease-out;
 }
@@ -103,7 +103,6 @@
     width: 8px;
     height: 8px;
     margin: -4px 0 0 -4px;
-    border-radius: 1px;
     opacity: 0;
     background: var(--confetti-color, var(--epic-color, var(--color-accent-primary)));
 }
@@ -146,7 +145,7 @@
 
 /* Mixed shapes read as confetti at this size */
 .column__celebration i:nth-child(even) {
-    border-radius: 50%;
+    border-radius: var(--radius-pill);
     width: 7px;
     height: 7px;
     margin: -3.5px 0 0 -3.5px;

@@ -7,9 +7,9 @@
 <div class="assistant__panel js-panel" role="dialog" aria-label="Assistant" hidden>
     <header class="assistant__header">
         <span class="assistant__context js-context">Assistant</span>
-        <button type="button" class="assistant__iconBtn js-historyBtn" title="Saved conversations" aria-label="Saved conversations" aria-expanded="false">☰</button>
-        <button type="button" class="assistant__iconBtn js-newBtn" title="New conversation" aria-label="New conversation">+</button>
-        <button type="button" class="assistant__iconBtn js-closeBtn" title="Close" aria-label="Close assistant">&times;</button>
+        <button type="button" class="assistant__iconBtn js-historyBtn" title="Saved conversations" aria-label="Saved conversations" aria-expanded="false"><svg-icon icon="list" size="16"></svg-icon></button>
+        <button type="button" class="assistant__iconBtn js-newBtn" title="New conversation" aria-label="New conversation"><svg-icon icon="plus-lg" size="16"></svg-icon></button>
+        <button type="button" class="assistant__iconBtn js-closeBtn" title="Close" aria-label="Close assistant"><svg-icon icon="x-lg" size="16"></svg-icon></button>
     </header>
 
     <!-- Saved conversations. Overlays the transcript rather than displacing it,
@@ -17,7 +17,7 @@
     <div class="assistant__drawer js-historyDrawer" hidden>
         <div class="assistant__drawerHead">
             <span>Conversations</span>
-            <button type="button" class="assistant__iconBtn js-historyCloseBtn" aria-label="Close conversations">&times;</button>
+            <button type="button" class="assistant__iconBtn js-historyCloseBtn" aria-label="Close conversations"><svg-icon icon="x-lg" size="16"></svg-icon></button>
         </div>
         <div class="assistant__drawerList js-historyList"></div>
     </div>

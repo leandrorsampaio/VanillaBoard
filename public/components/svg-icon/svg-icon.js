@@ -5,7 +5,7 @@
  * in the ICONS map — no external files needed.
  *
  * Usage: <svg-icon icon="star"></svg-icon>
- *        <svg-icon icon="newTab" size="20"></svg-icon>
+ *        <svg-icon icon="folder" size="20"></svg-icon>
  *
  * Attributes:
  *   - icon: Icon name (key in ICONS map)
@@ -25,6 +25,26 @@
  *   2. Use it: <svg-icon icon="iconName"></svg-icon>
  */
 const SVGIcons = {
+    'list': `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+  <path fill-rule="evenodd" d="M2.5 12a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5m0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5m0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5"/>
+</svg>
+`,
+    'plus-lg': `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+  <path fill-rule="evenodd" d="M8 2a.5.5 0 0 1 .5.5v5h5a.5.5 0 0 1 0 1h-5v5a.5.5 0 0 1-1 0v-5h-5a.5.5 0 0 1 0-1h5v-5A.5.5 0 0 1 8 2"/>
+</svg>
+`,
+    'chevron-down': `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+  <path fill-rule="evenodd" d="M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708"/>
+</svg>
+`,
+    'x-lg': `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+  <path d="M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8z"/>
+</svg>
+`,
     'bookmark-star': `
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
   <path d="M7.84 4.1a.178.178 0 0 1 .32 0l.634 1.285a.18.18 0 0 0 .134.098l1.42.206c.145.021.204.2.098.303L9.42 6.993a.18.18 0 0 0-.051.158l.242 1.414a.178.178 0 0 1-.258.187l-1.27-.668a.18.18 0 0 0-.165 0l-1.27.668a.178.178 0 0 1-.257-.187l.242-1.414a.18.18 0 0 0-.05-.158l-1.03-1.001a.178.178 0 0 1 .098-.303l1.42-.206a.18.18 0 0 0 .134-.098z"/>
@@ -259,6 +279,15 @@ const SVGIcons = {
 `,
 };
 
+/* Names older installs saved with their default categories. The pictures are
+   gone; without this those categories show an empty gap. */
+const RETIRED_NAMES = {
+    close: 'check2-square',
+    edit: 'code-slash',
+    newTab: 'chat-text',
+    plus: 'list-check',
+};
+
 class SvgIcon extends HTMLElement {
     static get availableIcons() {
         return Object.keys(SVGIcons);
@@ -289,7 +318,7 @@ class SvgIcon extends HTMLElement {
     render() {
         const name = this.getAttribute('icon');
         const size = this.getAttribute('size') || '24';
-        const svg = SVGIcons[name];
+        const svg = SVGIcons[name] || SVGIcons[RETIRED_NAMES[name]];
 
         if (!svg) {
             this.shadowRoot.innerHTML = '';
@@ -305,6 +334,8 @@ class SvgIcon extends HTMLElement {
                     width: ${size}px;
                     height: ${size}px;
                     line-height: 0;
+                    /* The click belongs to the button around it. */
+                    pointer-events: none;
                 }
                 svg {
                     width: 100%;

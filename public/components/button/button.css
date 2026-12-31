@@ -9,10 +9,10 @@
     box-sizing: border-box;
     /* Same control-height scale as .btn and text fields in styles.css */
     height: var(--control-height-md, 36px);
-    padding: 0 var(--space-20);
+    padding: 0 var(--space-16);
     border: none;
-    border-radius: var(--radius-md, 6px);
-    font-size: var(--text-lg);
+    border-radius: var(--radius-md);
+    font-size: var(--text-body);
     font-weight: var(--font-weight-semibold);
     font-family: inherit;
     white-space: nowrap;
@@ -59,7 +59,7 @@
 .btn[modifier="delete"] {
     background-color: var(--color-accent-error, #ef4444);
     color: var(--color-text-on-accent);
-    padding: var(--space-10) 18px;
+    padding: var(--space-8) var(--space-16);
 }
 
 .btn[modifier="delete"]:hover {
