@@ -6,7 +6,7 @@
 import {
     MAX_COLUMNS, MAX_EPICS, MAX_CATEGORIES, MAX_PROFILES, MAX_SKILLS, MAX_MEMORIES, EPIC_COLORS,
     DEFAULT_CATEGORY_ID, DEFAULT_CHECKLIST_ITEMS,
-    DEFAULT_DEADLINE_URGENT_HOURS, DEFAULT_DEADLINE_WARNING_HOURS, THEMES
+    DEFAULT_DEADLINE_URGENT_HOURS, DEFAULT_DEADLINE_WARNING_HOURS, THEMES, DEFAULT_PORT
 } from './constants.js';
 import { escapeHtml, toCamelCase, getStoredTheme, setStoredTheme } from './utils.js';
 import { openMarkdownModal } from './modals.js';
@@ -22,10 +22,19 @@ import {
     setActiveAiConfigApi,
     fetchProfilesApi, createProfileApi, updateProfileApi, deleteProfileApi,
     fetchProfileExportApi, fetchInstallApi, fetchBackupApi, importBackupApi,
+    fetchMcpApi, updateMcpApi,
     fetchMemoriesApi, createMemoryApi, updateMemoryApi, deleteMemoryApi,
     fetchAiSkillsApi, createAiSkillApi, updateAiSkillApi, deleteAiSkillApi,
     fetchInterviewDigestApi, fetchMemoryMarkdownApi
 } from './api.js';
+
+/** What each MCP access level lets an AI app do. */
+const MCP_LEVEL_LABELS = {
+    off:   'Off',
+    read:  'Read only',
+    daily: 'Daily work: add, edit and move tasks, notes and reports',
+    full:  'Full control: also settings, deleting and restoring, with a safety copy first'
+};
 
 const AI_PROVIDER_DEFAULTS = {
     anthropic: { label: 'Anthropic (Claude)',                  defaultModel: 'claude-haiku-4-5-20251001', requiresKey: true  },
@@ -182,7 +191,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
                         </div>
                         <div class="generalConfig__section">
                             <h4 class="generalConfig__sectionTitle">Your data</h4>
-                            <p class="configPage__panelHint js-cfg-dataHint">Everything lives on your machine (<code>data/</code> folder — copy it to back up). "Export this profile" downloads one profile's data as a single JSON file.</p>
+                            <p class="configPage__panelHint js-cfg-dataHint">Everything lives on your machine, in the data folder (<code>data/</code> unless you moved it) — copy it to back up. "Export this profile" downloads one profile's data as a single JSON file.</p>
                             <p class="configPage__panelHint js-cfg-storageInfo"></p>
                             <p class="configPage__panelHint">"Export everything" saves every profile, task and setting in this install to one file; "Import backup" replaces this install's data with such a file — to move to another install, or to restore. The file contains your AI API key, so keep it private. File attachments are not included.</p>
                             <div class="generalConfig__dataActions">
@@ -190,6 +199,23 @@ export async function initConfigPage(pageViewEl, { elements }) {
                                 <button type="button" class="btn js-cfg-exportBackup">Export everything</button>
                                 <button type="button" class="btn js-cfg-importBackup">Import backup…</button>
                                 <input type="file" class="js-cfg-backupFile" accept=".json,application/json" hidden>
+                            </div>
+                        </div>
+                        <div class="generalConfig__section">
+                            <h4 class="generalConfig__sectionTitle">AI apps (MCP)</h4>
+                            <p class="configPage__panelHint js-cfg-mcpHint">What an AI app on this computer may do with your board. Applies to every profile.</p>
+                            <div class="js-cfg-mcpBody" hidden>
+                                <div class="generalConfig__options">
+                                    ${Object.entries(MCP_LEVEL_LABELS).map(([value, label]) => `<label class="generalConfig__option">
+                                        <input type="radio" name="cfgMcpAccess" value="${escapeHtml(value)}">
+                                        <span>${escapeHtml(label)}</span>
+                                    </label>`).join('')}
+                                </div>
+                                <p class="configPage__panelHint">To connect, paste this into your AI app's MCP settings. Keep this board running while you use it.</p>
+                                <pre class="generalConfig__snippet"><code class="js-cfg-mcpSnippet"></code></pre>
+                                <div class="generalConfig__dataActions">
+                                    <button type="button" class="btn js-cfg-mcpCopy">Copy</button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1075,6 +1101,55 @@ export async function initConfigPage(pageViewEl, { elements }) {
         toaster.success(`Backup imported: ${result.profiles} profile${result.profiles === 1 ? '' : 's'}. Reloading…`);
         // The current profile may be gone: start again from the default one.
         setTimeout(() => { window.location.href = '/'; }, 1500);
+    });
+
+    // AI apps (MCP) — one setting for the whole install, saved on change.
+    const mcpRadios  = [...pageViewEl.querySelectorAll('input[name="cfgMcpAccess"]')];
+    const mcpSnippet = $('.js-cfg-mcpSnippet');
+    let mcpAccess = null;
+
+    const showMcpAccess = () => mcpRadios.forEach(r => { r.checked = r.value === mcpAccess; });
+
+    fetchMcpApi().then(({ access, command, script }) => {
+        if (!command) {
+            $('.js-cfg-mcpHint').textContent = 'AI apps can only connect to a local install.';
+            return;
+        }
+        mcpAccess = access;
+        showMcpAccess();
+        const server = { command, args: [script] };
+        if (window.location.port !== String(DEFAULT_PORT)) server.env = { VANILLA_BOARD_URL: window.location.origin };
+        mcpSnippet.textContent = JSON.stringify({ mcpServers: { 'vanilla-board': server } }, null, 2);
+        $('.js-cfg-mcpBody').hidden = false;
+    }).catch(err => {
+        $('.js-cfg-mcpHint').textContent = `Could not load this setting: ${err.message}`;
+    });
+
+    mcpRadios.forEach(radio => radio.addEventListener('change', async () => {
+        const previous = mcpAccess;
+        mcpAccess = radio.value;
+        // One save at a time, so an older answer cannot overwrite a newer choice.
+        mcpRadios.forEach(r => { r.disabled = true; });
+        try {
+            await updateMcpApi(mcpAccess);
+            toaster.success('AI app access saved');
+        } catch (err) {
+            mcpAccess = previous;
+            showMcpAccess();
+            toaster.error(`Failed to save AI app access: ${err.message}`);
+        }
+        mcpRadios.forEach(r => { r.disabled = false; });
+    }));
+
+    $('.js-cfg-mcpCopy').addEventListener('click', async () => {
+        try {
+            await navigator.clipboard.writeText(mcpSnippet.textContent);
+            toaster.success('Copied');
+        } catch {
+            // Refused, or no clipboard at all (plain http on another address).
+            window.getSelection().selectAllChildren(mcpSnippet);
+            toaster.warning('Copying was blocked. The text is selected: copy it yourself.');
+        }
     });
 
     // ==========================================

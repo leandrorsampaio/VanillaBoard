@@ -394,6 +394,30 @@ export async function installApi(data) {
 }
 
 /**
+ * Fetches what AI apps may do through MCP, and how to start mcp.js.
+ * @returns {Promise<{access: string, levels: string[], command: string|null, script: string|null}>}
+ *   `command` and `script` are null where MCP is not available (Cloudflare).
+ */
+export async function fetchMcpApi() {
+    const response = await fetch('/api/mcp');
+    return parseOrThrow(response);
+}
+
+/**
+ * Saves the MCP access level.
+ * @param {string} access - One of `levels` from fetchMcpApi.
+ * @returns {Promise<Object>} The same shape as fetchMcpApi.
+ */
+export async function updateMcpApi(access) {
+    const response = await fetch('/api/mcp', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ access })
+    });
+    return parseOrThrow(response);
+}
+
+/**
  * Fetches the whole-install backup: every profile's documents and the AI
  * configuration, API key included.
  * @returns {Promise<{format: string, version: number, exportedAt: string,

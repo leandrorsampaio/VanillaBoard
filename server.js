@@ -21,10 +21,9 @@ const PORT = process.env.PORT || 3001;
 const ON_CLOUDFLARE = globalThis.navigator?.userAgent === 'Cloudflare-Workers';
 
 // Where everything this server stores lives. DATA_DIR lets a second install
-// (or a throwaway one) run from the same checkout.
-const DATA_DIR = ON_CLOUDFLARE ? null
-    : process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR)
-    : path.join(__dirname, 'data');
+// (or a throwaway one) run from the same checkout; a `.data-folder` file keeps
+// the data outside the project. See resolveDataDir in lib/storage.js.
+const DATA_DIR = ON_CLOUDFLARE ? null : require('./lib/storage').resolveDataDir(__dirname);
 
 // The static files. On Cloudflare they come from the Static Assets binding,
 // addressed by URL path, so only the root is needed.
@@ -59,6 +58,9 @@ const {
 // Keys of the two documents that belong to the install, not to a profile.
 const PROFILES_DOC = 'profiles';
 const AI_CONFIG_DOC = 'ai-config';
+// What AI apps may do through mcp.js. Deliberately not in a backup, so an
+// import or a restore never changes it.
+const MCP_CONFIG_DOC = 'mcp-config';
 
 /**
  * Every document a profile owns: the `req.profileDocs` field that addresses
@@ -1511,8 +1513,15 @@ app.get('/api/backup', async (req, res) => {
     }
 });
 
-// POST backup — replace everything in this install with the bundle (raw JSON body)
-app.post('/api/backup', writeLimiter, async (req, res) => {
+/**
+ * Replaces everything in this install with a backup's text and answers the
+ * request: what an import and a safety-copy restore share.
+ * @param {Object} res
+ * @param {string} text - The bundle, as JSON.
+ * @param {Function} [beforeWrite] - Runs once nothing else is running, before
+ *   anything is replaced. If it throws, nothing is.
+ */
+async function replaceInstall(res, text, beforeWrite) {
     // Two imports can both pass the gate before either closes it.
     if (importGate.importing) {
         return res.status(503).json({ error: 'A backup is being imported. Try again in a moment.' });
@@ -1520,7 +1529,7 @@ app.post('/api/backup', writeLimiter, async (req, res) => {
 
     let bundle;
     try {
-        bundle = JSON.parse(req.rawBody.toString('utf8'));
+        bundle = JSON.parse(text);
     } catch {
         return res.status(400).json({ error: 'The backup is not valid JSON' });
     }
@@ -1545,6 +1554,14 @@ app.post('/api/backup', writeLimiter, async (req, res) => {
                 return res.status(400).json({ error: `The backup's profile "${alias}" and "${clash}" here differ only in capital letters. Rename the one here first.` });
             }
         }
+        if (beforeWrite) {
+            try {
+                await beforeWrite();
+            } catch (error) {
+                console.error('Safety copy before a restore failed:', error);
+                return res.status(500).json({ error: 'Could not make a safety copy first; nothing was changed.' });
+            }
+        }
         try {
             res.json(await backup.importBundle(storage, bundle));
         } catch (error) {
@@ -1557,6 +1574,102 @@ app.post('/api/backup', writeLimiter, async (req, res) => {
         }
     } finally {
         importGate.importing = false;
+    }
+}
+
+// POST backup — replace everything in this install with the bundle (raw JSON body)
+app.post('/api/backup', writeLimiter, (req, res) => replaceInstall(res, req.rawBody.toString('utf8')));
+
+// ===========================================
+// Safety copies — backups kept in the data folder
+// ===========================================
+
+const safetyCopies = ON_CLOUDFLARE ? null : require('./lib/safety-copies')({ DATA_DIR });
+
+/** There is no data folder to keep copies in on Cloudflare. */
+function requireSafetyCopies(req, res, next) {
+    if (!safetyCopies) return res.status(501).json({ error: 'Safety copies are only available on a local install' });
+    next();
+}
+
+/** Writes what GET /api/backup would answer as a new safety copy. */
+const makeSafetyCopy = async () => safetyCopies.create(await backup.exportBundle(storage));
+
+app.post('/api/backup/safety-copy', requireSafetyCopies, writeLimiter, async (req, res) => {
+    try {
+        res.status(201).json(await makeSafetyCopy());
+    } catch (error) {
+        console.error('Error making a safety copy:', error);
+        res.status(500).json({ error: 'Failed to make a safety copy' });
+    }
+});
+
+// Names, dates and sizes only: a copy holds the AI key.
+app.get('/api/backup/safety-copies', requireSafetyCopies, async (req, res) => {
+    try {
+        res.json(await safetyCopies.list());
+    } catch (error) {
+        console.error('Error listing safety copies:', error);
+        res.status(500).json({ error: 'Failed to list safety copies' });
+    }
+});
+
+app.post('/api/backup/safety-copies/:name/restore', requireSafetyCopies, writeLimiter, async (req, res) => {
+    try {
+        // Read before the new copy is made: making it may remove old ones.
+        const text = await safetyCopies.read(req.params.name);
+        if (text === null) return res.status(404).json({ error: 'Safety copy not found' });
+        await replaceInstall(res, text, makeSafetyCopy);
+    } catch (error) {
+        console.error('Error restoring a safety copy:', error);
+        res.status(500).json({ error: 'Failed to restore the safety copy' });
+    }
+});
+
+// ===========================================
+// MCP — what AI apps may do
+// ===========================================
+
+/** Each level includes the ones before it. mcp.js enforces them. */
+const MCP_ACCESS_LEVELS = ['off', 'read', 'daily', 'full'];
+const MCP_DEFAULT_ACCESS = 'daily';
+
+/**
+ * The access level and how to start mcp.js. A stored value this version does
+ * not know means off.
+ * @returns {Promise<{access: string, levels: string[], command: string|null, script: string|null}>}
+ */
+async function mcpSettings() {
+    // mcp.js reaches the board over plain HTTP, which Access would refuse.
+    if (ON_CLOUDFLARE) return { access: 'off', levels: ['off'], command: null, script: null };
+    const doc = await readDoc(MCP_CONFIG_DOC, null);
+    const access = doc === null ? MCP_DEFAULT_ACCESS
+        : MCP_ACCESS_LEVELS.includes(doc.access) ? doc.access : 'off';
+    return { access, levels: MCP_ACCESS_LEVELS, command: 'node', script: path.join(__dirname, 'mcp.js') };
+}
+
+app.get('/api/mcp', async (req, res) => {
+    try {
+        res.set('Cache-Control', 'no-store');
+        res.json(await mcpSettings());
+    } catch (error) {
+        console.error('Error reading MCP settings:', error);
+        res.status(500).json({ error: 'Failed to read MCP settings' });
+    }
+});
+
+app.put('/api/mcp', writeLimiter, async (req, res) => {
+    if (ON_CLOUDFLARE) return res.status(501).json({ error: 'MCP is only available on a local install' });
+    const access = req.body?.access;
+    if (!MCP_ACCESS_LEVELS.includes(access)) {
+        return res.status(400).json({ error: `access must be one of ${MCP_ACCESS_LEVELS.join(', ')}` });
+    }
+    try {
+        await writeDoc(MCP_CONFIG_DOC, { access });
+        res.json(await mcpSettings());
+    } catch (error) {
+        console.error('Error saving MCP settings:', error);
+        res.status(500).json({ error: 'Failed to save MCP settings' });
     }
 });
 
@@ -5130,6 +5243,7 @@ async function startServer() {
         }
     }
 
+    if (DATA_DIR !== path.join(__dirname, 'data')) console.log(`Data folder: ${DATA_DIR}`);
     if (storage) {
         await ensureDefaultProfile();
     } else {

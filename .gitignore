@@ -1,6 +1,8 @@
 # Everything the app stores — tasks, notes, attachments, the AI key, the
 # install record and the SQLite database. Per install, never source.
 data/
+# Where this install keeps its data, when not in data/ (a path on one line).
+.data-folder
 
 # Cloudflare: wrangler's local state (`wrangler dev`'s Durable Object data)
 # and local-only variables.

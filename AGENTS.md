@@ -8,9 +8,11 @@
 
 A self-hosted personal kanban tracker. Runs locally as a browser homepage. Vanilla JS + Web Components (Shadow DOM) + Node (built-in `http` module, no Express). **No framework, no build step, no bundler, zero npm dependencies.** Edit a file, refresh the page.
 
-- **Current version:** 2.69.1
-- `lib/` — eight layers lifted out of `server.js`, each a factory taking its dependencies so nothing requires `server.js` back: `storage.js` (where documents live: JSON files by default, or SQLite via built-in `node:sqlite`; chosen in `data/install.json`, switched with `node server.js --migrate-storage <json|sqlite>`; on Cloudflare, a Durable Object), `access.js` (the Cloudflare Access token check), `backup.js` (the whole install as one JSON file and back: `GET`/`POST /api/backup`), `attachments.js` (bytes and paths), `ai-schemas.js` (tool shapes), `ai-prompts.js` (what the model is told; pure), `ai-providers.js` (the only code that knows a wire format), `ai-validators.js` (what comes back, treated as untrusted). See SPEC.md § Module layout. (see [CHANGELOG.md](CHANGELOG.md))
+- **Current version:** 2.70.0
+- `lib/` — the layers lifted out of `server.js`, each a factory taking its dependencies so nothing requires `server.js` back: `storage.js` (where documents live: JSON files by default, or SQLite via built-in `node:sqlite`; chosen in `data/install.json`, switched with `node server.js --migrate-storage <json|sqlite>`; on Cloudflare, a Durable Object), `access.js` (the Cloudflare Access token check), `backup.js` (the whole install as one JSON file and back: `GET`/`POST /api/backup`), `attachments.js` (bytes and paths), `ai-schemas.js` (tool shapes), `ai-prompts.js` (what the model is told; pure), `ai-providers.js` (the only code that knows a wire format), `ai-validators.js` (what comes back, treated as untrusted). See SPEC.md § Module layout. (see [CHANGELOG.md](CHANGELOG.md))
 - **Today's date for this session:** check the user's environment header
+- **AI apps (MCP):** `node mcp.js` lets an AI app use the board over stdio (`lib/mcp-protocol.js`, `lib/mcp-tools.js`), at the access level set in Config → General. See SPEC.md § AI apps (MCP).
+- **This repo is public material.** No personal names, work content, home paths or keys in code, tests, commits or docs. Switch on the check once per clone: `git config core.hooksPath .githooks` (see README § Contributing safely).
 - **Optional Cloudflare target** (`worker.js`, `wrangler.example.jsonc` → your own gitignored `wrangler.jsonc`): the same app in one Durable Object behind Cloudflare Access. Local use never touches it. See SPEC.md § Cloudflare.
 - **Single user, local first.** Multi-profile (Work, Personal, …) via URL-scoped data folders.
 
@@ -63,7 +65,7 @@ npm run dev:cloudflare   # optional: the Cloudflare build on this machine (npx w
 API tests run sequentially against a dedicated `tests` profile (`data/tests/`, gitignored). The profile is created idempotently on first run.
 
 - **Frontend:** ES modules in `public/js/`, Web Components in `public/components/`. Entry: `public/app.js`.
-- **Backend:** `server.js` + `mini-server.js` (tiny Express-compatible shim built on Node's `http` module — see "House style" below). Persistence in `data/` (or `DATA_DIR`) through `lib/storage.js`: JSON files by default, SQLite optional.
+- **Backend:** `server.js` + `mini-server.js` (tiny Express-compatible shim built on Node's `http` module — see "House style" below). Persistence in `data/` (or `DATA_DIR`, or the path in a `.data-folder` file) through `lib/storage.js`: JSON files by default, SQLite optional.
 - **Data:** `data/profiles.json` (global) + `data/{alias}/*.json` per profile.
 - **Routing:** server serves `index.html` for `/`, `/:alias`, `/:alias/:page`. Client parses `window.location.pathname` via `public/js/router.js`.
 

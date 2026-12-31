@@ -31,6 +31,25 @@ Everything is **plain JSON on your machine** — no account, no cloud, no databa
 - **One-click export:** Config page → General → **Export this profile** downloads the active profile as a single JSON file (also available at `GET /api/:profile/export`).
 - **Whole-install backup:** **Export everything** / **Import backup…** on the same page — see "Moving your data" below.
 
+- **Keep it outside the project folder** (recommended if you also change the code): write a path such as `~/VanillaBoard-data` into a file called `.data-folder` in the project, and move the contents of `data/` there. Git ignores the file.
+
+### Connect an AI app (MCP)
+
+An AI app that supports MCP can read and change your board: "What is late?",
+"Split this task into five", "Move the invoice task to Done".
+
+1. Start the board.
+2. Open Config → General → **AI apps (MCP)** and choose what AI apps may do:
+   off, read only, daily work, or full control.
+3. Copy the text shown there into your AI app's MCP settings. In Claude Code:
+   `claude mcp add vanilla-board -- node /path/to/VanillaBoard/mcp.js`
+
+Deleting, archiving a column and restoring make a safety copy first, in
+`safety-copies/` in your data folder. Files attached to tasks are not in it.
+AI keys cannot be reached this way. What the app reads is sent to the AI
+company behind it. The level limits these tools only: an AI app that may also
+run commands on your computer is not held back by it.
+
 ### Deploy to Cloudflare
 
 Optional. The same app runs on Cloudflare's free Workers plan, so you can
@@ -111,6 +130,16 @@ attachment list, but the files stay where they were uploaded.
 npm test              # all (API tests need the server running)
 npm run test:unit
 npm run test:api
+```
+
+### Contributing safely
+
+Switch this on once per clone. It stops a commit that holds a home folder path,
+a key, a data file, or a word from your own private list
+(`~/.config/vanilla-board/private-words.txt`, one per line, never in the repo):
+```bash
+git config core.hooksPath .githooks
+node scripts/check-private.js --all   # check everything, history included
 ```
 
 ### Docs (this repo)

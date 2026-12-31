@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stops private data from being committed. Switch on once per clone:
+#   git config core.hooksPath .githooks
+exec node "$(git rev-parse --show-toplevel)/scripts/check-private.js" --staged

@@ -1,6 +1,6 @@
 # SPEC — Project Specification
 
-**Version:** 2.69.1
+**Version:** 2.70.0
 **Last Updated:** 2026-11-12
 
 ---
@@ -60,27 +60,35 @@ A local web-based kanban task tracker used as a browser homepage. Features: drag
 /
 ├── server.js
 ├── mini-server.js                # Express-compatible shim over Node's `http` (and `app.fetch` for Workers). Zero-dep.
+├── mcp.js                         # MCP server for AI apps, over stdio — see AI apps (MCP)
 ├── worker.js                      # Cloudflare entry: Access check, assets, the one Durable Object — see Cloudflare
 ├── wrangler.example.jsonc         # Cloudflare config template (assets, Durable Object, Access vars). Copied to a gitignored wrangler.jsonc per deployment. Unused by Node.
 ├── lib/                           # Layers lifted out of server.js — see Module layout
 │   ├── storage.js
 │   ├── access.js
 │   ├── backup.js
+│   ├── safety-copies.js
+│   ├── mcp-protocol.js
+│   ├── mcp-tools.js
 │   ├── attachments.js
 │   ├── ai-schemas.js
 │   ├── ai-prompts.js
 │   ├── ai-providers.js
 │   └── ai-validators.js
+├── scripts/check-private.js       # Finds private data before it is committed
+├── .githooks/                     # pre-commit and commit-msg run it; on with `git config core.hooksPath .githooks`
 ├── README.md
 ├── SPEC.md                        # This file
 ├── VISION.md
 ├── FUTURE.md
 ├── CHANGELOG.md
 ├── docs/design/                   # DESIGN_BRIEF.md, COMPONENT_CATALOG.md, DESIGN_PROMPTS.md
-├── data/                          # DATA_DIR env overrides this location
+├── data/                          # DATA_DIR env, or the path in a gitignored .data-folder file, overrides this location
 │   ├── install.json               # gitignored — which storage driver this install uses; absent = json
 │   ├── tracker.db                 # gitignored — SQLite storage only; holds every document below
 │   ├── profiles.json
+│   ├── mcp-config.json            # what AI apps may do; absent = daily
+│   ├── safety-copies/             # backups made before risky MCP calls, mode 0600
 │   ├── ai-config.json             # gitignored — provider/model/API key (never served statically)
 │   └── {alias}/
 │       ├── tasks.json
@@ -154,7 +162,7 @@ node server.js                   # http://localhost:3001 (binds to 127.0.0.1 by 
 PORT=4000 node server.js
 HOST=0.0.0.0 node server.js      # also accept LAN connections (off by default for safety)
 ALLOWED_HOSTS=board.example node server.js   # extra names to answer to, comma-separated (see Request guard)
-DATA_DIR=/path/to/data node server.js   # run from another data directory (default ./data)
+DATA_DIR=/path/to/data node server.js   # run from another data directory (default: the path in .data-folder, else ./data)
 node server.js --migrate-storage sqlite # move this install's documents to SQLite, then exit (or `json`)
 ```
 
@@ -207,6 +215,22 @@ POST   /api/backup               - Replace everything in this install with a bun
                                    or says it could not be).
 ```
 See Storage → Backup for what a bundle holds and how an import is applied.
+
+Safety copies are the same bundle, kept in `safety-copies/` in the data folder. 501 on Cloudflare.
+```
+POST   /api/backup/safety-copy   - Make one. Write rate limit. 201 { name, createdAt }
+GET    /api/backup/safety-copies - [{ name, createdAt, size }], newest first. Never the content.
+POST   /api/backup/safety-copies/:name/restore - Makes a new copy, then replaces everything, as an import does.
+                                   Write rate limit. Same answers as POST /api/backup | 404 no such copy
+```
+Kept: the newest 20, plus the first of each UTC day for 30 days. Attachment files are not in a copy.
+
+### AI apps (global)
+```
+GET    /api/mcp                  - { access: 'off'|'read'|'daily'|'full', levels, command, script }. On Cloudflare
+                                   access is off, and command and script are null.
+PUT    /api/mcp                  - { access }. Write rate limit. 400 unknown level | 501 on Cloudflare
+```
 
 ### Profile Management (global)
 ```
@@ -703,6 +727,14 @@ Tokens live in `:root` in `public/styles.css`, each with a comment saying its on
 - **`pageView.--fullPage`** class modifier removes centering and padding from `.pageView` — applied by page modules that render a full-width layout (archive page sets this on init).
 - **Config submenu removed** — all config sections are now inline on the `/:alias/config` page. The gear icon at the bottom of the sidebar is a direct nav link. Profiles modal is opened from the config page via a "Manage Profiles" button. `closeMenu` is kept as a no-op so existing modal callers require no signature change.
 
+### AI apps (MCP)
+An AI app starts `node mcp.js` and speaks MCP over stdin and stdout: one JSON message per line, protocol 2026-07-28 and the older `initialize` versions back to 2024-11-05. `mcp.js` keeps no data and opens no port; it calls the running board over HTTP (`VANILLA_BOARD_URL`, default `http://localhost:3001`), so validation, locks and rate limits apply.
+- **Levels** (`mcp-config` document, default `daily`): `off`; `read`; `daily` adds tasks, notes and reports; `full` adds columns, categories, epics, profiles, deleting, archiving and restoring. Read from the board on every list and call; if it cannot be read, nothing is allowed. No tool changes it, and a backup import or restore leaves it alone.
+- **A limit, not a lock.** It governs what `mcp.js` does. An AI app that can also run commands on this computer could call the API or read the data folder directly.
+- **Risky calls** (delete, archive a column, replace the notes, restore a copy) make a safety copy first and are refused when that fails.
+- **Never offered:** AI providers and keys, whole backups, the access level.
+- Items are named by id or exact name; an ambiguous name is an error. Dates are `YYYY-MM-DD`; a deadline is stored as 23:59 local, a snooze as 08:00. Overdue follows the dashboard, so the backlog never counts.
+
 ### Configuration Page
 - Route: `/:alias/config` — left tab nav (sticky, 180px) + right content panel. One section visible at a time.
 - `config-page.js` → `initConfigPage(pageViewEl, { elements })`: parallel fetches columns/epics/categories, renders all sections.
@@ -712,6 +744,7 @@ Tokens live in `:root` in `public/styles.css`, each with a comment saying its on
 - **General Settings and Checklist:** manual Save button. Changes take effect on the board when user navigates back (board re-initializes and calls `loadGeneralConfig()`).
 - **Appearance (General section):** theme radios at the top of the General panel, generated from the `THEMES` registry plus an Auto option (Auto / Light / Paper / Dark / Slate / Dim / High Contrast) — per profile, applies instantly on change (no Save button), persisted to `{alias}:theme`. Each radio shows a **preview swatch** between the radio and label: a `.themeSwatch` carrying `data-theme="<id>"` so plain `var(--color-*)` inside it resolve to *that* theme's tokens (the `[data-theme]` blocks are attribute selectors, hence the `:root, [data-theme="light"]` alias so Light previews too). The swatch is three equal bands — `--color-bg-primary` / `-secondary` / `-tertiary`; Auto instead shows a light/dark split (two halves carrying `data-theme="light"`/`"dark"`). See Non-obvious Behaviors § Theming.
 - **Your Data (General section):** a read-only line names the storage in use ("Storage: JSON files" / "SQLite database", from `GET /api/install`) with the `--migrate-storage` command for the other kind. Three buttons in a `.generalConfig__dataActions` row: **Export this profile** calls `GET /api/:profile/export` and downloads `vanilla-board-{alias}-{date}.json` (read-only, nothing imports it); **Export everything** calls `GET /api/backup`, adds `themes: { alias: theme }` from each profile's `{alias}:theme` (themes live in localStorage, not on the server) and downloads `vanilla-board-backup-{date}.json`; **Import backup…** opens a hidden file input, counts the chosen file's profiles, tasks and archived tasks, and asks in `.js-backupImportConfirmModal` (index.html) that it replaces everything and cannot be undone. **Replace everything** posts the file's text as is, restores the themes it carried (only for aliases in the bundle, only known theme ids or `auto`), toasts and goes to `/` (the default profile) after 1.5 s. A helper line says the file contains the AI key and no attachments.
+- **AI apps (MCP) (General section):** four access levels, saved on change and rolled back on error, and the JSON to paste into an AI app with a Copy button. On Cloudflare only a line saying it needs a local install.
 - **AI Assistant:** two-panel list/form inline (same UX as the old modal).
 - **Profiles:** inline CRUD section (add, rename, recolor, change letters, set default, delete with confirmation). Deleting the active profile navigates to the first remaining profile's config page.
 - **Nav-sidebar:** gear icon at bottom is now a nav link (`data-page="config"`), no more config submenu.
@@ -1200,7 +1233,7 @@ All CRUD editors (categories, epics, profiles, columns, checklist, AI config, ge
 
 ## Module layout
 
-`server.js` holds the routes, the profile plumbing and the middleware. Eight
+`server.js` holds the routes, the profile plumbing and the middleware. Its
 layers sit in `lib/`, each a factory taking exactly what it needs, so the
 dependency runs one way and nothing in `lib/` requires `server.js` back.
 
@@ -1209,6 +1242,9 @@ dependency runs one way and nothing in `lib/` requires `server.js` back.
 | `lib/storage.js` | Where documents live. The JSON, SQLite and Durable Object drivers, the install record, and the copy between them. The only code that knows. |
 | `lib/access.js` | Whether a request on Cloudflare carries a valid Cloudflare Access token. WebCrypto only; used by `worker.js`, never by Node. |
 | `lib/backup.js` | The whole install as one JSON bundle and back: which documents a backup holds, the check an import must pass, and the import's order and rollback. Works on any driver it is handed. |
+| `lib/safety-copies.js` | Backups kept in the data folder: writing, listing, reading, and which old ones go. Node only. |
+| `lib/mcp-protocol.js` | JSON-RPC and the MCP methods, no I/O. Used by `mcp.js`, not by the server. |
+| `lib/mcp-tools.js` | What an AI app may do, at which level. Works through the HTTP API it is handed. Used by `mcp.js`. |
 | `lib/attachments.js` | The bytes, and every path built to reach them. Nothing a user typed reaches the filesystem. Disabled (no disk) on Cloudflare. |
 | `lib/ai-schemas.js` | The five tool schemas — the shapes the model is asked to emit. |
 | `lib/ai-prompts.js` | Everything the model is told. Pure: same board in, same string out. |

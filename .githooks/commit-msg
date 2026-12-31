@@ -1,0 +1,3 @@
+#!/bin/sh
+# Same check as pre-commit, for the commit message.
+exec node "$(git rev-parse --show-toplevel)/scripts/check-private.js" --message "$1"
