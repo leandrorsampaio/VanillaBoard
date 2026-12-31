@@ -937,7 +937,6 @@ async function findTaskInAnyStore(profileDocs, taskId) {
 /**
  * Default columns for every new profile.
  * IDs match legacy task status values so existing tasks need no migration.
- * Source of truth: /public/js/constants.js
  */
 const DEFAULT_COLUMNS = [
     { id: 'todo',       name: 'To Do',       order: 0, hasArchive: false, isBacklog: false, celebrate: false },
@@ -1866,7 +1865,9 @@ const PROFILE_PARTS = {
 /** What every profile shares, readable in the same request as the parts above. */
 const SHARED_PARTS = {
     profiles: () => readProfiles(),
-    'ai/availability': () => aiAvailability()
+    'ai/availability': () => aiAvailability(),
+    // What this install can do. No disk (Cloudflare), no files on tasks.
+    features: () => ({ attachments: ATTACHMENTS_AVAILABLE })
 };
 
 for (const [part, read] of Object.entries(PROFILE_PARTS)) {
@@ -2046,8 +2047,8 @@ app.raw('/api/:profile/tasks/:id/attachments');
 
 /**
  * Attachments need somewhere to keep the bytes. On Cloudflare there is no
- * disk yet, so every attachment route says so plainly; the client shows the
- * error as a toast like any other failed upload.
+ * disk yet, so every attachment route says so plainly. The app does not ask:
+ * `features` tells it to hide the Files tab.
  */
 function requireAttachmentStore(req, res, next) {
     if (ATTACHMENTS_AVAILABLE) return next();
@@ -2715,41 +2716,6 @@ app.post('/api/:profile/tasks/archive', resolveProfile, writeLimiter, lockTasksA
         res.status(500).json({ error: 'Failed to archive tasks' });
     }
 }));
-
-// GET full profile data export — one JSON bundle of everything the profile
-// owns. Backs the "your data, your machine" promise with a one-click export.
-// Read-only: what imports back is the whole-install backup (GET /api/backup).
-app.get('/api/:profile/export', resolveProfile, async (req, res) => {
-    try {
-        const [tasks, archivedTasks, epics, categories, notes, reports, stagedTasks] = await Promise.all([
-            readDoc(req.profileDocs.tasks, []),
-            readDoc(req.profileDocs.archived, []),
-            readDoc(req.profileDocs.epics, []),
-            readDoc(req.profileDocs.categories, DEFAULT_CATEGORIES),
-            readDoc(req.profileDocs.notes, { content: '' }),
-            readDoc(req.profileDocs.reports, []),
-            readDoc(req.profileDocs.aiStaged, [])
-        ]);
-
-        const date = new Date().toISOString().split('T')[0];
-        // Content-Disposition lets the endpoint double as a direct download link
-        res.set('Content-Disposition', `attachment; filename="vanilla-board-${req.params.profile}-${date}.json"`);
-        res.json({
-            formatVersion: 1,
-            exportedAt: new Date().toISOString(),
-            profile: req.profile, // includes columns
-            tasks,
-            archivedTasks,
-            epics,
-            categories,
-            notes,
-            reports,
-            stagedTasks
-        });
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to export profile data' });
-    }
-});
 
 // POST restore archived task to the first column
 app.post('/api/:profile/archived/:id/restore', resolveProfile, writeLimiter, lockTasksAndArchive(async (req, res) => {

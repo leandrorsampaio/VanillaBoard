@@ -1,7 +1,7 @@
 # SPEC — Project Specification
 
-**Version:** 2.72.0
-**Last Updated:** 2026-11-12
+**Version:** 2.73.0
+**Last Updated:** 2026-12-31
 
 ---
 
@@ -14,7 +14,7 @@ SPEC.md       → THIS FILE. Source of truth for current implementation. Edit on
 VISION.md     → Strategic intent. Edit only when direction shifts.
 CHANGELOG.md  → One-line entry per shipped version.
 FUTURE.md     → Deferred ideas. Move to active when picked up.
-docs/design/  → Live design hire engagement (DESIGN_BRIEF, COMPONENT_CATALOG, DESIGN_PROMPTS).
+docs/design/  → COMPONENT_CATALOG (every component and state) and AI_ASSISTANT (design of the AI feature).
 ```
 
 ---
@@ -25,7 +25,7 @@ This document describes the **current** state of the project. Always edit it to 
 
 - **New version shipped:** add a row to `CHANGELOG.md` + bump the version header above.
 - **Feature changed:** update the relevant section here directly — no changenotes in body text.
-- **CSS/visual work:** see `docs/design/COMPONENT_CATALOG.md` for the current UI state catalog and `docs/design/DESIGN_BRIEF.md § Current Design Tokens` for live tokens.
+- **CSS/visual work:** see `docs/design/COMPONENT_CATALOG.md` for the current UI state catalog and § Design system below for the tokens.
 - **Strategic shift (audience, principles, dark-mode plan, naming):** update `VISION.md`.
 
 ---
@@ -83,7 +83,7 @@ A local web-based kanban task tracker used as a browser homepage. Features: drag
 ├── VISION.md
 ├── FUTURE.md
 ├── CHANGELOG.md
-├── docs/design/                   # DESIGN_BRIEF.md, COMPONENT_CATALOG.md, DESIGN_PROMPTS.md
+├── docs/design/                   # COMPONENT_CATALOG.md, AI_ASSISTANT.md
 ├── data/                          # DATA_DIR env, or the path in a gitignored .data-folder file, overrides this location
 │   ├── install.json               # gitignored — which storage driver this install uses; absent = json
 │   ├── tracker.db                 # gitignored — SQLite storage only; holds every document below
@@ -132,7 +132,6 @@ A local web-based kanban task tracker used as a browser homepage. Features: drag
     │   ├── config-page.js         # Configuration page — initConfigPage()
     │   ├── dashboard-page.js      # Dashboard page — initDashboardPage()
     │   ├── ai-page.js             # AI Assistant page — initAiPage()
-    │   ├── design-system-page.js  # Internal style-guide page — initDesignSystemPage()
     │   └── install.js             # install.html's script — no app.js, no SPA
     └── components/
         ├── button/
@@ -277,10 +276,6 @@ POST   /api/:profile/reports/generate    - Generate a report for the period sinc
 POST   /api/:profile/reports/:id/summarise - Write the AI summary (body: { timeZone? }). Always 200; { summarised, reason?, report }
 GET    /api/:profile/archived            - Get archived tasks
 POST   /api/:profile/archived/:id/restore - Restore task to first column (adds log entry)
-GET    /api/:profile/export              - Full profile data export: one JSON bundle
-                                           ({ formatVersion, exportedAt, profile, tasks,
-                                           archivedTasks, epics, categories, notes, reports,
-                                           stagedTasks }) with a download Content-Disposition
 GET    /api/:profile/reports             - Get all reports; `?view=list` gives only id, title, generatedDate, dateRange
 GET    /api/:profile/reports/:id         - Get report by ID
 PUT    /api/:profile/reports/:id         - Update report title (body: { title })
@@ -391,7 +386,7 @@ GET    /install.html  - The installer; 302 → / once installed
 GET    /              - Redirect to default profile alias
 GET    /:alias        - Serve index.html if profile exists, else redirect
 GET    /:alias/ai     - 301 → /:alias/backlog (the AI page was removed in v2.55.0)
-GET    /:alias/:page  - Serve index.html for sub-pages (dashboard, backlog, archive, reports, config, design-system)
+GET    /:alias/:page  - Serve index.html for sub-pages (dashboard, backlog, archive, reports, config)
 ```
 
 ---
@@ -558,7 +553,7 @@ Each task in a report: `{ id, title, category, categoryName, epicId?, epicName?,
 These are behaviors not evident from reading the code. Know these before making changes.
 
 ### Reading several parts
-- `PROFILE_PARTS` in `server.js` names what can be read from a profile; each name is also its own GET address (`tasks`, `ai/skills`, …). `GET /:profile/read` answers several, plus `profiles` and `ai/availability` from `SHARED_PARTS`. A part that cannot be read is listed in `failed` and the others still arrive.
+- `PROFILE_PARTS` in `server.js` names what can be read from a profile; each name is also its own GET address (`tasks`, `ai/skills`, …). `GET /:profile/read` answers several, plus `profiles`, `ai/availability` and `features` (what this install can do) from `SHARED_PARTS`. A part that cannot be read is listed in `failed` and the others still arrive.
 - In the browser nobody calls it directly: `readPart()` in `api.js` collects what is asked for in the same moment (a `Promise.all`, or `init()` in `app.js`) and sends one request. Ask for things together, before the first `await`, or they go out separately. The board page makes 2 requests (this and the notes box, which loads itself) instead of 10.
 - An MCP tool reads its profile the same way: `loadBoard(ctx, profile, 'tasks')`.
 - `api.js` has two ways to send: `call()` throws (the caller has a catch), `attempt()` returns `{ ok, data }` or `{ ok, error }` and never throws.
@@ -636,7 +631,7 @@ The board is a homepage and may stay open for days. Every `SNOOZE_CHECK_INTERVAL
 
 Files attached to tasks. Metadata lives on the task object (`attachments[]`), bytes live on disk.
 
-**On Cloudflare there are none:** with no disk, the three attachment routes answer `501 { error }` (`requireAttachmentStore`) and the client shows it as its usual failed-upload toast. `lib/attachments.js` returns a store with `available: false` whose tidy-up helpers do nothing; an R2-backed store would slot in at that branch.
+**On Cloudflare there are none:** with no disk, the three attachment routes answer `501 { error }` (`requireAttachmentStore`). The app reads `features.attachments` (`SHARED_PARTS`) with its first request and hides the Files tab; a file dropped or pasted anyway gets a warning (`canAttach()` in `attachments.js`). `lib/attachments.js` returns a store with `available: false` whose tidy-up helpers do nothing; an R2-backed store would slot in at that branch.
 
 **Where the bytes go:** `data/{alias}/attachments/{taskId}/{attachmentId}{ext}` — outside `public/`, so the static handler can never reach them; the only way out is the download route. Written tmp-then-rename with mode `0600`, matching the JSON storage driver. Attachments are files under either storage kind. The directory is gitignored (`data/*/attachments/`); back it up by copying `data/`.
 
@@ -731,7 +726,7 @@ Two tabs, a phone and an AI app can hold the same task or the same notes. A save
 
 ### Design system
 
-Tokens live in `:root` in `public/styles.css`, each with a comment saying its one job. The live reference is `/:alias/design-system`.
+Tokens live in `:root` in `public/styles.css`, each with a comment saying its one job.
 
 | What | Tokens | Rule |
 |---|---|---|
@@ -762,9 +757,9 @@ Tokens live in `:root` in `public/styles.css`, each with a comment saying its on
 
 ### Navigation & Routing
 - **Phone and tablet** (`styles.css`, last section). Two widths and one input type, the same in every file: `max-width: 720px` (phone), `max-width: 1180px` (tablet), `pointer: coarse` (finger). Tokens carry most of it into the Shadow DOM: `--nav-rail-width` and `--nav-bar-height` (the rail becomes a bottom bar on phones; anything fixed positions itself from these), `--control-height-*` (40 / 44 / 48px for a finger), and `--text-field` (16px, because iOS zooms into smaller fields). Up to 1180px wide the board fills the screen and each column scrolls on its own, except on a phone held sideways. On phones one column fills the width and swiping snaps to the next; `board-tabs.js` shows which column you are in. Non-small dialogs are full-screen on phones, and the task form's buttons stick to the bottom at every width.
-- **`<nav-sidebar>`** is a permanent icon-only navigation rail (left side), present on every page. It contains the page links, a toggle button for a slide-out panel holding the checklist/notes (slotted light DOM; panel closes on backdrop click or ESC), the gear link to the config page, and a footer link to the internal design-system page.
+- **`<nav-sidebar>`** is a permanent icon-only navigation rail (left side), present on every page. It contains the page links, a toggle button for a slide-out panel holding the checklist/notes (slotted light DOM; panel closes on backdrop click or ESC), and the gear link to the config page.
 - **The slide-out panel's card chrome lives in `styles.css`, not in `nav-sidebar.css`.** The checklist/notes elements are slotted, so they belong to the *document* tree — and normal declarations from the outer tree beat the shadow tree **regardless of specificity**. `::slotted(*) { padding: … }` therefore loses to the global `* { padding: 0 }` reset, which is how the cards shipped with zero padding until v2.41.1. Style them via `.sidebar__section` in `styles.css`. For the same reason, never set `display` on that rule: it would override each component's own `:host` display (`notes-widget` is a flex column).
-- **Client-side routing** via `router.js`: `parsePath()` reads `window.location.pathname` → `{ alias, page }`. Valid sub-pages: `dashboard`, `backlog`, `archive`, `reports`, `ai`, `config`, `design-system`. Anything else defaults to `board`.
+- **Client-side routing** via `router.js`: `parsePath()` reads `window.location.pathname` → `{ alias, page }`. Valid sub-pages: `dashboard`, `backlog`, `archive`, `reports`, `ai`, `config`. Anything else defaults to `board`.
 - **Server route `/:alias/:page`** serves `index.html` for all sub-page URLs. JS reads the pathname and renders the correct view.
 - **Non-board pages** hide `appContainer`, show `pageView`, then either call a page module or fall back to the "coming soon" placeholder. Archive calls `initArchivePage`; Backlog calls `initBacklogPage`; Dashboard calls `initDashboardPage`; Reports calls `initReportsPage`; AI calls `initAiPage` — all via dynamic import. Unbuilt pages use `renderPlaceholderPage()`.
 - **`pageView.--fullPage`** class modifier removes centering and padding from `.pageView` — applied by page modules that render a full-width layout (archive page sets this on init).
@@ -787,7 +782,7 @@ An AI app starts `node mcp.js` and speaks MCP over stdin and stdout: one JSON me
 - **Columns section** carries two per-column checkboxes: *Archive button* (`hasArchive`) and *Confetti* (`celebrate`, the confetti burst). The row is `flex-wrap: wrap` and the name input has a `min-width` so two toggles can't crush it on a narrow window.
 - **General Settings and Checklist:** manual Save button. Changes take effect on the board when user navigates back (board re-initializes and calls `loadGeneralConfig()`).
 - **Appearance (General section):** theme radios at the top of the General panel, generated from the `THEMES` registry plus an Auto option (Auto / Light / Paper / Dark / Slate / Dim / High Contrast) — per profile, applies instantly on change (no Save button), persisted to `{alias}:theme`. Each radio shows a **preview swatch** between the radio and label: a `.themeSwatch` carrying `data-theme="<id>"` so plain `var(--color-*)` inside it resolve to *that* theme's tokens (the `[data-theme]` blocks are attribute selectors, hence the `:root, [data-theme="light"]` alias so Light previews too). The swatch is three equal bands — `--color-bg-primary` / `-secondary` / `-tertiary`; Auto instead shows a light/dark split (two halves carrying `data-theme="light"`/`"dark"`). See Non-obvious Behaviors § Theming.
-- **Your Data (General section):** a read-only line names the storage in use ("Storage: JSON files" / "SQLite database", from `GET /api/install`) with the `--migrate-storage` command for the other kind. Three buttons in a `.generalConfig__dataActions` row: **Export this profile** calls `GET /api/:profile/export` and downloads `vanilla-board-{alias}-{date}.json` (read-only, nothing imports it); **Export everything** calls `GET /api/backup`, adds `themes: { alias: theme }` from each profile's `{alias}:theme` (themes live in localStorage, not on the server) and downloads `vanilla-board-backup-{date}.json`; **Import backup…** opens a hidden file input, counts the chosen file's profiles, tasks and archived tasks, and asks in `.js-backupImportConfirmModal` (index.html) that it replaces everything and cannot be undone. **Replace everything** posts the file's text as is, restores the themes it carried (only for aliases in the bundle, only known theme ids or `auto`), toasts and goes to `/` (the default profile) after 1.5 s. A helper line says the file contains the AI key and no attachments.
+- **Your Data (General section):** a read-only line names the storage in use ("Storage: JSON files" / "SQLite database", from `GET /api/install`) with the `--migrate-storage` command for the other kind. Two buttons in a `.generalConfig__dataActions` row: **Export everything** calls `GET /api/backup`, adds `themes: { alias: theme }` from each profile's `{alias}:theme` (themes live in localStorage, not on the server) and downloads `vanilla-board-backup-{date}.json`; **Import backup…** opens a hidden file input, counts the chosen file's profiles, tasks and archived tasks, and asks in `.js-backupImportConfirmModal` (index.html) that it replaces everything and cannot be undone. **Replace everything** posts the file's text as is, restores the themes it carried (only for aliases in the bundle, only known theme ids or `auto`), toasts and goes to `/` (the default profile) after 1.5 s. A helper line says the file contains the AI key and no attachments.
 - **AI apps (MCP) (General section):** four access levels, saved on change and rolled back on error, and the JSON to paste into an AI app with a Copy button. On Cloudflare only a line saying it needs a local install.
 - **AI Assistant:** two-panel list/form inline (same UX as the old modal).
 - **Profiles:** inline CRUD section (add, rename, recolor, change letters, set default, delete with confirmation). Deleting the active profile navigates to the first remaining profile's config page.
@@ -922,7 +917,7 @@ A stale proposal returns `409 { discarded: true }` and is removed: re-offering s
 
 Capped at `MAX_PROPOSALS` (50). An unbounded review list stops being reviewable, which defeats the point.
 
-**UI:** a `<proposal-row>` per change in a Proposed Changes section on the AI page, above Staged Tasks, hidden entirely when the buffer is empty. Each row states the verb, the task, the change in one line, and the AI's reason. `delete` is the only verb that gets colour — it is the only irreversible one.
+**UI:** a bar under the board's header and a preview of the changes in place — see § Board preview mode.
 
 ### Reports have a period (v2.56.0)
 
@@ -1061,12 +1056,6 @@ Stored in `data/{alias}/ai-conversation.json`. The client owns the transcript an
 - **Guards:** all shortcuts are ignored while typing (checked via `e.composedPath()[0]` so shadow-DOM inputs are detected) or while any `modal-dialog[open]` exists. `Cmd/Ctrl+arrow` is only intercepted when a card is focused, so browser history navigation keeps working.
 - **Focus ring:** `task-card.css` `:host(:focus-visible)` — keyboard-only outline, no ring on mouse click/drag.
 
-### Design System Page
-- Route: `/:alias/design-system` — an **internal style-guide page** (live reference for typography classes and the full button system, rendered from the current `:root` token set). Linked from the nav rail footer.
-- `design-system-page.js` → `initDesignSystemPage(pageViewEl)`. Read-only; no API calls.
-- Section nav uses `js-` hooks + `scrollIntoView` — fragment hrefs (`#typography`) would resolve against `<base href="/">` and navigate back to the board.
-- Audience: development and the design engagement, not end users. Kept in the nav because this is a single-user tool.
-
 ### Privacy Toggle
 - Purely client-side CSS toggle — no server calls, no persistence.
 
@@ -1095,7 +1084,7 @@ Stored in `data/{alias}/ai-conversation.json`. The client owns the transcript an
 - **Permanent icon-only rail** — always visible on the left of every page; there is no open/close API for the rail itself.
 - **Attributes:** `alias` (profile alias, builds href values on nav links), `page` (active page name, sets `--active` on the matching link)
 - **Slide-out panel:** the panel button toggles a `--panelOpen` class on the host; slotted children (checklist, notes) render inside it. Closes on backdrop click or ESC (document listener added on open, removed on close/disconnect).
-- **Gear icon** at the bottom is a plain nav link to `/:alias/config`; the footer also links to `/:alias/design-system`.
+- **Gear icon** at the bottom is a plain nav link to `/:alias/config`.
 - **Theme toggle** (`.js-themeToggle`, moon/sun) in the footer — quick light/dark switch, per profile (see Non-obvious Behaviors § Theming). Imports the theme helpers from `utils.js`; listens for `themechanged` + OS `matchMedia` changes (both cleaned up in `disconnectedCallback`).
 - **Accessibility:** the rail `<nav>` has `aria-label="Main navigation"`; the active link carries `aria-current="page"` (kept in sync by `_updateActive`); the slide-out panel is an `<aside aria-label="Checklist and notes">`.
 
@@ -1152,15 +1141,6 @@ The assistant panel (`public/components/assistant-dock/`). Present on every page
 - **Events:** `assistant-replied` `{ tasks, proposals }`, `assistant-closed`, `review-proposals` (the header's pending badge — the way back to board preview)
 - Subscribes to `assistant-chat.js` in `connectedCallback` and unsubscribes in `disconnectedCallback`.
 - Escape closes it, except when a modal is open (that Escape is the modal's) or the composer holds unsent text (which it clears instead — a stray Escape must not discard a half-written message).
-
-### `<proposal-row>`
-
-One AI-proposed change awaiting review (`public/components/proposal-row/`).
-
-- **API:** `setProposal(proposal, { taskTitle, columnName, epicName, categoryName })`
-- **Events:** `apply-proposal`, `reject-proposal` (both bubble + composed) — `{ detail: { proposalId } }`
-- Renders the change as a sentence (`size → 8, mark priority`, `→ In Progress`, `Remove from the board`) so a row can be judged without opening anything.
-- Buttons are styled locally from the shared tokens, matching `backlog-row` / `ai-staged-row` — document `.btn` rules don't cross the shadow boundary.
 
 ### `<quick-capture>`
 
@@ -1625,7 +1605,7 @@ New code must go into the correct existing module. Only create a new module if a
 | `filters.js`     | Category, priority, epic filter logic                  |
 | `shortcuts.js`   | Keyboard shortcuts (chords, card navigation, help)     |
 | `modals.js`      | All modal dialog logic                                 |
-| `*-page.js`      | One module per sub-page: archive, backlog, dashboard, reports, ai, config, design-system — each exports `init<Name>Page(pageViewEl, …)` |
+| `*-page.js`      | One module per sub-page: archive, backlog, dashboard, reports, config — each exports `init<Name>Page(pageViewEl, …)` |
 | `app.js`         | Entry point — DOM refs, event listeners, renders       |
 
 ---

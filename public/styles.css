@@ -822,14 +822,6 @@ daily-checklist.sidebar__section {
     box-shadow: var(--shadow-lg);
 }
 
-.modal__content.--large {
-    max-width: 700px;
-}
-
-.modal__content.--small {
-    max-width: 420px;
-}
-
 @keyframes modalSlideIn {
     from {
         transform: translateY(-20px) scale(0.98);
@@ -954,7 +946,7 @@ daily-checklist.sidebar__section {
    --------------------------------------------------
    Composable on top of `.btn`. Example:
      <button class="btn --primary --sm">Filter</button>
-     <button class="btn --secondary --pill">Snooze</button>
+     <button class="btn --secondary --icon">…</button>
      <button class="btn --ghost --icon" aria-label="Close">×</button>
 
    The base `.btn` carries the medium-size defaults
@@ -1023,8 +1015,6 @@ daily-checklist.sidebar__section {
 .memoryEditor__input,
 .epicsEditor__nameInput,
 .epicsEditor__contextField input,
-.aiStaging__addInput,
-.configPage__input,
 .configPage__panel input[type="text"],
 .configPage__panel input[type="number"],
 .configPage__panel select {
@@ -1047,10 +1037,6 @@ daily-checklist.sidebar__section {
 }
 
 /* Shape modifiers */
-.btn.--pill {
-    border-radius: var(--radius-pill);
-}
-
 .btn.--icon {
     width: var(--control-height-md);
     height: var(--control-height-md);
@@ -1403,25 +1389,6 @@ daily-checklist.sidebar__section {
     overflow-y: auto;
 }
 
-.reportsList__deleteBtn {
-    background: none;
-    border: none;
-    color: var(--color-text-tertiary);
-    font-size: var(--text-small);
-    font-family: inherit;
-    cursor: pointer;
-    padding: var(--space-4) var(--space-8);
-    border-radius: var(--radius-md);
-    line-height: 1;
-    transition: color 0.3s, background-color 0.3s;
-    flex-shrink: 0;
-}
-
-.reportsList__deleteBtn:hover {
-    color: var(--color-accent-error);
-    background-color: rgba(var(--color-accent-error-rgb),0.1);
-}
-
 /* ==========================================
    Block: reportDetail
    ========================================== */
@@ -1553,72 +1520,6 @@ daily-checklist.sidebar__section {
     display: flex;
     justify-content: flex-end;
     gap: var(--space-12);
-}
-
-/* ==========================================
-   Block: archivedView
-   ========================================== */
-.archivedView {
-    padding: var(--space-8) var(--space-32) var(--space-32) var(--space-32);
-    max-height: 70vh;
-    overflow-y: auto;
-}
-
-.archivedView__count {
-    font-size: var(--text-body);
-    color: var(--color-text-tertiary);
-    margin-bottom: var(--space-16);
-    padding-bottom: var(--space-16);
-    border-bottom: 1px solid var(--color-border);
-    font-weight: var(--font-weight-medium);
-}
-
-.archivedView__list {
-    list-style: none;
-}
-
-.archivedView__item {
-    padding: var(--space-16) 0;
-    border-bottom: 1px solid var(--color-border);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-8);
-}
-
-.archivedView__item:last-child {
-    border-bottom: none;
-}
-
-.archivedView__itemHeader {
-    display: flex;
-    align-items: center;
-    gap: var(--space-8);
-}
-
-.archivedView__itemTitle {
-    font-size: var(--text-body);
-    font-weight: var(--font-weight-medium);
-    color: var(--color-text-primary);
-}
-
-.archivedView__itemStar {
-    color: var(--color-accent-gold);
-    font-size: var(--text-small);
-}
-
-.archivedView__itemDesc {
-    font-size: var(--text-body);
-    color: var(--color-text-secondary);
-    line-height: 1.5;
-    display: -webkit-box;
-    -webkit-line-clamp: 1;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-}
-
-.archivedView__itemDate {
-    font-size: var(--text-small);
-    color: var(--color-text-tertiary);
 }
 
 /* ==========================================
@@ -2792,237 +2693,6 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
 }
 
 /* ==========================================
-   Block: designSystemPage
-   ========================================== */
-.designSystemPage {
-    width: 100%;
-    max-width: 1100px;
-    margin: 0 auto;
-    padding: var(--space-32) var(--space-24);
-}
-
-.designSystemPage__header {
-    margin-bottom: var(--space-32);
-}
-
-.designSystemPage__title {
-    font-size: var(--text-page);
-    font-weight: var(--font-weight-semibold);
-    color: var(--color-text-primary);
-    margin-bottom: var(--space-8);
-}
-
-.designSystemPage__subtitle {
-    font-size: var(--text-body);
-    color: var(--color-text-secondary);
-    max-width: 640px;
-}
-
-.designSystemPage__subtitle code,
-.designSystemPage__sectionLead code {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: var(--text-small);
-    background: var(--color-bg-tertiary);
-    padding: 0 var(--space-4);
-    border-radius: var(--radius-sm);
-}
-
-.designSystemPage__nav {
-    display: flex;
-    gap: var(--space-8);
-    margin-bottom: var(--space-32);
-    padding-bottom: var(--space-16);
-    border-bottom: 1px solid var(--color-border);
-}
-
-.designSystemPage__navLink {
-    padding: var(--space-4) var(--space-12);
-    border: none;
-    border-radius: var(--radius-sm);
-    background: var(--color-bg-tertiary);
-    color: var(--color-text-secondary);
-    text-decoration: none;
-    font-family: inherit;
-    font-size: var(--text-body);
-    font-weight: var(--font-weight-medium);
-    cursor: pointer;
-    transition: background 0.15s ease, color 0.15s ease;
-}
-
-.designSystemPage__navLink:hover {
-    background: var(--color-border);
-    color: var(--color-text-primary);
-}
-
-.designSystemPage__anchor {
-    scroll-margin-top: var(--space-24);
-}
-
-.designSystemPage__section {
-    margin-bottom: var(--space-32);
-}
-
-.designSystemPage__sectionTitle {
-    font-size: var(--text-heading);
-    font-weight: var(--font-weight-semibold);
-    color: var(--color-text-primary);
-    margin-bottom: var(--space-8);
-}
-
-.designSystemPage__sectionLead {
-    font-size: var(--text-body);
-    color: var(--color-text-secondary);
-    margin-bottom: var(--space-16);
-    max-width: 720px;
-}
-
-.designSystemPage__table {
-    background: var(--color-bg-primary);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    overflow: hidden;
-}
-
-.designSystemPage__row {
-    display: grid;
-    grid-template-columns: 280px 1fr;
-    align-items: center;
-    gap: var(--space-24);
-    padding: var(--space-16) var(--space-16);
-    border-bottom: 1px solid var(--color-border);
-}
-
-.designSystemPage__row:last-child {
-    border-bottom: none;
-}
-
-.designSystemPage__meta {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-}
-
-.designSystemPage__token {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: var(--text-small);
-    color: var(--color-accent-primary);
-    font-weight: var(--font-weight-medium);
-}
-
-.designSystemPage__value {
-    font-size: var(--text-small);
-    color: var(--color-text-secondary);
-    font-variant-numeric: tabular-nums;
-}
-
-.designSystemPage__use {
-    font-size: var(--text-small);
-    color: var(--color-text-tertiary);
-}
-
-.designSystemPage__spaceSample {
-    height: var(--space-16);
-    background: var(--color-accent-primary);
-}
-
-.designSystemPage__radiusSample {
-    width: var(--control-height-lg);
-    height: var(--control-height-lg);
-    border: 1px solid var(--color-text-tertiary);
-    background: var(--color-bg-tertiary);
-}
-
-.designSystemPage__sample {
-    color: var(--color-text-primary);
-    line-height: 1.4;
-}
-
-.designSystemPage__familySample {
-    padding: var(--space-16) var(--space-16);
-    background: var(--color-bg-primary);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: var(--text-small);
-    color: var(--color-text-secondary);
-    white-space: pre-wrap;
-    word-break: break-word;
-}
-
-.designSystemPage__buttons {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: var(--space-16);
-}
-
-.designSystemPage__buttonCard {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-8);
-    padding: var(--space-16);
-    background: var(--color-bg-primary);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-}
-
-.designSystemPage__buttonStage {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-8);
-    min-height: 56px;
-    padding: var(--space-12);
-    background: var(--color-bg-secondary);
-    border-radius: var(--radius-sm);
-}
-
-.designSystemPage__buttonStage--fab {
-    justify-content: center;
-    min-height: 96px;
-}
-
-.designSystemPage__fabReplica {
-    width: 48px;
-    height: 48px;
-    border-radius: var(--radius-pill);
-    border: none;
-    background: var(--color-accent-fill);
-    color: var(--color-text-on-accent);
-    font-size: var(--text-page);
-    line-height: 1;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: var(--shadow-md);
-    transition: background-color 0.15s, transform 0.1s;
-    font-family: inherit;
-}
-
-.designSystemPage__fabReplica:hover {
-    background: var(--color-accent-fill-hover);
-    transform: scale(1.08);
-}
-
-.designSystemPage__buttonClass {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: var(--text-small);
-    color: var(--color-accent-primary);
-    word-break: break-all;
-}
-
-.designSystemPage__buttonLabel {
-    font-size: var(--text-small);
-    color: var(--color-text-tertiary);
-}
-
-.designSystemPage__legacyDivider {
-    margin: var(--space-32) 0 var(--space-24);
-    padding-top: var(--space-32);
-    border-top: 1px solid var(--color-border);
-}
-
-/* ==========================================
    Block: configPage — left tabs + right content
    ========================================== */
 .configPage {
@@ -3110,25 +2780,6 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     margin-top: var(--space-16);
 }
 
-.configPage__profilesBtn {
-    padding: var(--space-8) var(--space-16);
-    font-size: var(--text-body);
-    font-weight: var(--font-weight-medium);
-    font-family: inherit;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-bg-primary);
-    color: var(--color-text-secondary);
-    cursor: pointer;
-    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
-}
-
-.configPage__profilesBtn:hover {
-    background: var(--color-bg-tertiary);
-    border-color: var(--color-text-secondary);
-    color: var(--color-text-primary);
-}
-
 /* ---- Override nested scroll on editor lists when inside config page ---- */
 .configPage .epicsEditor__list,
 .configPage .categoriesEditor__list,
@@ -3139,17 +2790,7 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     overflow: visible;
 }
 
-/* ---- Remove modal-specific padding/hints already handled by panel ---- */
-.configPage .epicsEditor__hint,
-.configPage .categoriesEditor__hint,
-.configPage .boardConfigEditor__hint,
-.configPage .checklistEditor__hint,
-.configPage .generalConfig__hint,
-.configPage .aiConfig__hint,
-.configPage .profilesEditor__hint {
-    display: none;
-}
-
+/* ---- Remove modal-specific padding already handled by panel ---- */
 .configPage .epicsEditor,
 .configPage .categoriesEditor,
 .configPage .boardConfigEditor,
@@ -4024,6 +3665,10 @@ body.--snoozeTransparent .js-snoozeToggleBtn {
     font-weight: var(--font-weight-medium);
     cursor: pointer;
     transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.taskForm__tab[hidden] {
+    display: none;
 }
 
 .taskForm__tab:hover {
@@ -5016,11 +4661,6 @@ body:has(modal-dialog[open]) assistant-dock:not(.--open) {
 
     .configPage__navDivider {
         display: none;
-    }
-
-    .designSystemPage__row {
-        grid-template-columns: minmax(0, 1fr);
-        gap: var(--space-8);
     }
 
     .boardConfigEditor__badge {

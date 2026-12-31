@@ -1,6 +1,6 @@
 # Component & Interaction Catalog
 
-Machine-readable reference for every UI element, interaction pattern, and visual state in the application. Companion to `DESIGN_BRIEF.md`.
+Machine-readable reference for every UI element, interaction pattern, and visual state in the application.
 
 ---
 
@@ -34,7 +34,7 @@ Machine-readable reference for every UI element, interaction pattern, and visual
           </main>
         </div>
 
-        <div class="pageView">            ← non-board pages (dashboard, backlog, archive, reports, ai, config, design-system)
+        <div class="pageView">            ← non-board pages (dashboard, backlog, archive, reports, ai, config)
       </div>
     </div>
 
@@ -79,7 +79,6 @@ Shadow DOM component. **Permanent icon-only rail** on the left edge, present on 
     .js-panelBtn               ← toggle for the slide-out panel (checklist + notes)
   .navSidebar__footer
     theme toggle (js-themeToggle) ← moon/sun, quick light↔dark switch (per profile)
-    design-system link         ← internal style-guide page
     config gear                ← plain nav link to /:alias/config
 .navSidebar__panelBackdrop     ← backdrop behind the open panel
 .navSidebar__slidePanel        ← slide-out panel; <slot> renders checklist + notes
@@ -101,7 +100,7 @@ Shadow DOM component. **Permanent icon-only rail** on the left edge, present on 
 - Nav items: standard links (enable right-click → open new tab)
 - Panel button: toggles the checklist/notes slide-out panel
 - Panel close: click backdrop or press Escape
-- Gear + design-system: plain navigation links (full page loads)
+- Gear: a plain navigation link (full page loads)
 
 ---
 
@@ -361,29 +360,6 @@ Shadow DOM component. Flat (no expand). Wider actions column (300px) for 5 butto
 Button sizing: 4px vertical, 8px horizontal padding, 11px font (smaller than other rows).
 
 **Events dispatched:** `ai-edit`, `ai-clone`, `ai-promote-backlog`, `ai-promote-board`, `ai-delete`
-
-### 4.5 Proposal Row (`<proposal-row>`)
-
-One AI-proposed change awaiting review. Shown in the Proposed Changes section of the AI page.
-
-```
-.proposalRow
-  .proposalRow__kind             ← UPDATE / MOVE / DELETE chip, fixed width so the column scans vertically
-  .proposalRow__body
-    .proposalRow__taskTitle      ← which task
-    .proposalRow__change         ← the change as a sentence: "size → 8, mark priority"
-    .proposalRow__reason         ← the AI's one-line justification (hidden if absent)
-  .proposalRow__actions          ← Apply / Reject
-```
-
-| State | Visual |
-|-------|--------|
-| Default | Outlined verb chip, tertiary text. No colour |
-| Delete | Verb chip and Apply button turn red — the only irreversible verb, and the only one that earns colour. Apply is relabelled "Delete" |
-| Hover row | Tertiary background |
-| Buffer empty | The whole section is `hidden` — an empty review list is not information |
-
-Buttons are styled locally from the shared tokens (document `.btn` rules don't cross the shadow boundary), matching `backlog-row` and `ai-staged-row`.
 
 ### 4.6 FAB (Floating Action Button)
 

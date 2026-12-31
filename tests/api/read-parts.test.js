@@ -75,6 +75,11 @@ describe('reading several parts at once', () => {
         assert.strictEqual(body.parts.tasks[0].title, 'Paint');
     });
 
+    it('says that a local install can keep files', async () => {
+        const { body } = await send('GET', '/api/demo/read?parts=features');
+        assert.deepStrictEqual(body.parts.features, { attachments: true });
+    });
+
     it('refuses an unknown part, nothing asked, and an unknown profile', async () => {
         for (const parts of ['tasks,secrets', 'constructor', '__proto__', '']) {
             assert.strictEqual((await send('GET', `/api/demo/read?parts=${parts}`)).status, 400, parts);

@@ -21,7 +21,7 @@ import {
     fetchAiConfigApi, createAiConfigEntryApi, updateAiConfigEntryApi, deleteAiConfigEntryApi,
     setActiveAiConfigApi,
     fetchProfilesApi, createProfileApi, updateProfileApi, deleteProfileApi,
-    fetchProfileExportApi, fetchInstallApi, fetchBackupApi, importBackupApi,
+    fetchInstallApi, fetchBackupApi, importBackupApi,
     fetchMcpApi, updateMcpApi,
     fetchMemoriesApi, createMemoryApi, updateMemoryApi, deleteMemoryApi,
     fetchAiSkillsApi, createAiSkillApi, updateAiSkillApi, deleteAiSkillApi,
@@ -191,11 +191,10 @@ export async function initConfigPage(pageViewEl, { elements }) {
                         </div>
                         <div class="generalConfig__section">
                             <h4 class="generalConfig__sectionTitle">Your data</h4>
-                            <p class="configPage__panelHint js-cfg-dataHint">Everything lives on your machine, in the data folder (<code>data/</code> unless you moved it) — copy it to back up. "Export this profile" downloads one profile's data as a single JSON file.</p>
+                            <p class="configPage__panelHint js-cfg-dataHint">Everything lives on your machine, in the data folder (<code>data/</code> unless you moved it) — copy it to back up.</p>
                             <p class="configPage__panelHint js-cfg-storageInfo"></p>
                             <p class="configPage__panelHint">"Export everything" saves every profile, task and setting in this install to one file; "Import backup" replaces this install's data with such a file — to move to another install, or to restore. The file contains your AI API key, so keep it private. File attachments are not included.</p>
                             <div class="generalConfig__dataActions">
-                                <button type="button" class="btn js-cfg-exportData">Export this profile</button>
                                 <button type="button" class="btn js-cfg-exportBackup">Export everything</button>
                                 <button type="button" class="btn js-cfg-importBackup">Import backup…</button>
                                 <input type="file" class="js-cfg-backupFile" accept=".json,application/json" hidden>
@@ -1011,18 +1010,6 @@ export async function initConfigPage(pageViewEl, { elements }) {
         a.click();
         URL.revokeObjectURL(url);
     }
-
-    // Your Data — export the profile as a single JSON download
-    $('.js-cfg-exportData').addEventListener('click', async () => {
-        try {
-            const bundle = await fetchProfileExportApi();
-            downloadJson(bundle, `vanilla-board-${alias}-${bundle.exportedAt.split('T')[0]}.json`);
-            toaster.success('Data exported');
-        } catch (err) {
-            console.error('Export error:', err);
-            toaster.error('Failed to export data');
-        }
-    });
 
     // Your Data — the whole install, out and back in. Themes live in this
     // browser rather than on the server, so the backup carries them as

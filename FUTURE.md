@@ -28,10 +28,21 @@ Smaller, safe follow-ups that don't need the editor:
 
 ---
 
-## Profile data import
-**Added:** 2026-06-12 (counterpart to the export shipped in v2.40.0)
+## Before going public
+**Added:** 2026-12-31 (what was still open in the old release checklist)
 
-`GET /api/:profile/export` produces a single-JSON bundle; import is deliberately not built yet. A real import needs: `formatVersion` handling, ID-collision strategy (merge vs replace), validation that `task.status` values reference columns present in the bundle, and category/epic referential checks. Until then the restore story is "copy `data/{alias}/` back", documented in the README.
+- A screenshot and a short demo GIF at the top of the README.
+- GitHub Actions running `npm test` on every push.
+- `CONTRIBUTING.md`, one page: no dependencies, no framework, no build step. Plus an issue template and a pull request template.
+- A clear message from `npm run test:api` when no server is running.
+- README: how this differs from Trello, Jira and Linear, badges, and a line on why there is no Dockerfile (or a small one).
+- A favicon that fits the name.
+
+---
+
+## Export and import of one profile
+
+Config → General exports and imports the whole install. A one-profile export existed (v2.40.0 to v2.72.0) and was removed because nothing could import its file. Bringing it back only makes sense with an import: ID collisions (merge or replace), and checks that every column, category and epic a task names is in the file.
 
 ---
 

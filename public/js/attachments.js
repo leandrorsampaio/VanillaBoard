@@ -29,6 +29,9 @@ let ctx = null;
 /** The context of the dialog closed last, for `restorePendingFiles()`. */
 let lastCtx = null;
 
+/** False where there is nowhere to keep files (Cloudflare). */
+let available = true;
+
 /** DOM references captured once by initAttachments(). */
 let els = null;
 
@@ -75,7 +78,7 @@ export function initAttachments(elements) {
         if (!ctx || !hasFiles(e)) return;
         e.preventDefault();
         dragDepth += 1;
-        showDropOverlay(true);
+        showDropOverlay(available);
     });
 
     // dragover must be cancelled on every event or the browser navigates to
@@ -97,6 +100,7 @@ export function initAttachments(elements) {
         e.preventDefault();
         dragDepth = 0;
         showDropOverlay(false);
+        if (!canAttach()) return;
         showPanel();
         addFiles(Array.from(e.dataTransfer.files));
     });
@@ -115,6 +119,7 @@ export function initAttachments(elements) {
         const files = Array.from(e.clipboardData?.files || []);
         if (files.length === 0) return;
         e.preventDefault();
+        if (!canAttach()) return;
         showPanel();
         addFiles(files);
     });
@@ -141,6 +146,23 @@ export function initAttachments(elements) {
             closeAttachments();
         }
     });
+}
+
+/** Hides the Files tab, for an install that cannot keep files. */
+export function disableAttachments() {
+    available = false;
+    const tab = els?.taskTabs?.querySelector('[data-tab="attachments"]');
+    if (tab) tab.hidden = true;
+}
+
+/**
+ * Whether files can be attached here. Says so on screen when they cannot, so a
+ * dropped or pasted file never just vanishes.
+ * @returns {boolean}
+ */
+export function canAttach() {
+    if (!available) els?.toaster?.warning('Files cannot be attached in this install');
+    return available;
 }
 
 /**

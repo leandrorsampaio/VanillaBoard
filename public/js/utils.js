@@ -119,22 +119,6 @@ export function getWeekNumber(date) {
 }
 
 /**
- * Formats an ISO date string to a human-readable format.
- * @param {string} isoString - The ISO date string
- * @returns {string} Formatted date string (e.g., "Jan 25, 2026, 10:30 AM")
- */
-export function formatDate(isoString) {
-    const date = new Date(isoString);
-    return date.toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-    });
-}
-
-/**
  * Converts a string to camelCase.
  * Used for epic alias generation.
  * @param {string} str - The string to convert

@@ -204,15 +204,6 @@ export function restoreArchivedTaskApi(id) {
 }
 
 /**
- * Fetches the full profile data export bundle (tasks, archive, epics,
- * categories, notes, reports, staged tasks + the profile itself).
- * @returns {Promise<Object>} The export bundle
- */
-export function fetchProfileExportApi() {
-    return call('GET', `${apiBase}/export`);
-}
-
-/**
  * Fetches the list of reports: id, title and dates, without their contents.
  * @returns {Promise<Array<Object>>}
  */
@@ -389,6 +380,14 @@ export async function importBackupApi(text) {
  */
 export function fetchProfilesWithPageApi() {
     return readPart('profiles');
+}
+
+/**
+ * Fetches what this install can do, together with whatever the page asks for.
+ * @returns {Promise<{attachments: boolean}>}
+ */
+export function fetchFeaturesApi() {
+    return readPart('features');
 }
 
 /**
@@ -704,16 +703,6 @@ export function createAiConversationApi(skillIds, mode) {
  */
 export function activateAiConversationApi(id) {
     return call('PUT', `${apiBase}/ai/conversations/${id}/activate`, {});
-}
-
-/**
- * Renames a conversation.
- * @param {string} id
- * @param {string} title
- * @returns {Promise<Object>}
- */
-export function renameAiConversationApi(id, title) {
-    return call('PUT', `${apiBase}/ai/conversations/${id}`, { title });
 }
 
 /**

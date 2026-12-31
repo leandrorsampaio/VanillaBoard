@@ -66,7 +66,7 @@ Restraint over decoration. Every visual element earns its place. The interface s
 
 **Currently shipping:** light mode by default, with a baseline **dark theme** and an **auto/follow-system** option, chosen per profile (v2.41.0). Token system uses `--color-*`, `--radius-*`, `--shadow-*` on `:root`; the dark theme is a `[data-theme="dark"]` token override. System font stack, no Google Fonts, 1px borders, 6px radius.
 
-**Next major design milestone — dark mode as primary.** A baseline dark theme now exists, but the larger goal stands: the "Functional Calm" target is a dark-*first* product, not a light product with a dark toggle. The target audience defaults to dark. Light mode is a first-class alternative, not an afterthought. The design hire engagement in [docs/design/](docs/design/) is scoped to deliver the full dark-first redesign on top of the theming infrastructure now in place.
+**Next major design milestone — dark mode as primary.** A baseline dark theme now exists, but the larger goal stands: the "Functional Calm" target is a dark-*first* product, not a light product with a dark toggle. The target audience defaults to dark. Light mode is a first-class alternative, not an afterthought. It builds on the theming that is now in place.
 
 **Colour is semantic, not decorative.**
 - Colour = epic (the 20-colour palette already in the system).

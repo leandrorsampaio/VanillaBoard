@@ -8,7 +8,7 @@
 
 A self-hosted personal kanban tracker. Runs locally as a browser homepage. Vanilla JS + Web Components (Shadow DOM) + Node (built-in `http` module, no Express). **No framework, no build step, no bundler, zero npm dependencies.** Edit a file, refresh the page.
 
-- **Current version:** 2.72.0
+- **Current version:** 2.73.0
 - `lib/` — the layers lifted out of `server.js`, each a factory taking its dependencies so nothing requires `server.js` back: `storage.js` (where documents live: JSON files by default, or SQLite via built-in `node:sqlite`; chosen in `data/install.json`, switched with `node server.js --migrate-storage <json|sqlite>`; on Cloudflare, a Durable Object), `access.js` (the Cloudflare Access token check), `backup.js` (the whole install as one JSON file and back: `GET`/`POST /api/backup`), `attachments.js` (bytes and paths), `ai-schemas.js` (tool shapes), `ai-prompts.js` (what the model is told; pure), `ai-providers.js` (the only code that knows a wire format), `ai-validators.js` (what comes back, treated as untrusted). See SPEC.md § Module layout. (see [CHANGELOG.md](CHANGELOG.md))
 - **Today's date for this session:** check the user's environment header
 - **AI apps (MCP):** `node mcp.js` lets an AI app use the board over stdio (`lib/mcp-protocol.js`, `lib/mcp-tools.js`), at the access level set in Config → General. See SPEC.md § AI apps (MCP).
@@ -38,11 +38,8 @@ If the task is small (typo, copy edit, a single CSS tweak), this file alone is u
 | [VISION.md](VISION.md) | Strategic intent: audience, principles, task lifecycle, "Functional Calm" design philosophy, dark-mode plan, name candidates. | Direction questions, taste calls, UX proposals. |
 | [CHANGELOG.md](CHANGELOG.md) | One line per shipped version. | "When did X ship?" / "What did v2.X do?" |
 | [FUTURE.md](FUTURE.md) | Deferred feature ideas not yet picked up. | Considering a feature that may already be parked. |
-| [RELEASE.md](RELEASE.md) | Pre-public-release polish checklist (dark mode, CI, naming, screenshots, etc.). | Preparing to open-source / post publicly. |
 | [README.md](README.md) | Public-facing readme + quickstart. | Rarely needed for code work. |
-| [docs/design/DESIGN_BRIEF.md](docs/design/DESIGN_BRIEF.md) | Brief for the active design-hire engagement (dark-mode redesign). Includes current tokens. | Design work, token changes, dark mode. |
 | [docs/design/COMPONENT_CATALOG.md](docs/design/COMPONENT_CATALOG.md) | Exhaustive catalog of every UI component, state, and page layout. | Touching any component's CSS or markup. |
-| [docs/design/DESIGN_PROMPTS.md](docs/design/DESIGN_PROMPTS.md) | Prompts used with the design AI. | Only if you ARE the design AI. |
 | [docs/design/AI_ASSISTANT.md](docs/design/AI_ASSISTANT.md) | AI assistant design spec: intent, data models, degradation contract, phase plan. | Any work on the AI feature. |
 
 If a doc disagrees with the code, **the code wins** — then update the doc.
@@ -101,8 +98,8 @@ These are the ones that get violated most often. Full list in [SPEC.md § Code R
 | Touch a Web Component | [docs/design/COMPONENT_CATALOG.md](docs/design/COMPONENT_CATALOG.md) (its states + events) → the component's own files in `public/components/<name>/`. |
 | Add a new API endpoint | [SPEC.md § API Endpoints](SPEC.md#api-endpoints) (mirror existing shape: rate-limit middleware, input validation, log entries). |
 | Change task / column / epic data model | [SPEC.md § Data Models](SPEC.md#data-models). Mind backward-compat with existing `data/` files. |
-| CSS / visual change | [docs/design/DESIGN_BRIEF.md § Current Design Tokens](docs/design/DESIGN_BRIEF.md) for the live tokens. Use `var(--...)`; don't hardcode hex. |
-| Dark mode work | Baseline theming shipped (v2.41.0) — see [SPEC.md](SPEC.md) § Theming for the mechanism/tokens. [docs/design/DESIGN_BRIEF.md](docs/design/DESIGN_BRIEF.md) is the spec for the larger dark-first redesign. |
+| CSS / visual change | [SPEC.md § Design system](SPEC.md#design-system) for the tokens (they live in `:root` in `public/styles.css`). Use `var(--...)`; don't hardcode hex. |
+| Dark mode work | Baseline theming shipped (v2.41.0) — see [SPEC.md](SPEC.md) § Theming for the mechanism/tokens. [VISION.md](VISION.md) has the dark-first goal. |
 | Adding a deferred / nice-to-have idea | [FUTURE.md](FUTURE.md). |
 | Why something exists / is named oddly | [CHANGELOG.md](CHANGELOG.md) — search for the feature name. |
 | Product direction / taste call | [VISION.md](VISION.md). |
@@ -122,7 +119,6 @@ All 6 planned pages have shipped:
 | Reports | `/:alias/reports` | v2.36.0 |
 | Configuration | `/:alias/config` | v2.37.0 |
 
-Plus an internal style-guide page at `/:alias/design-system` (linked from the nav rail footer) — typography + button reference rendered from the live token set.
 
 Backend includes: optimistic UI, rate limiting, input validation, race-condition lock, AI provider abstraction (Anthropic + OpenAI-compatible), 300+ tests via `node:test` (don't hardcode the exact count here — run `npm test` for the current number).
 

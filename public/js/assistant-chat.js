@@ -23,7 +23,6 @@ import {
     fetchAiConversationsApi,
     createAiConversationApi,
     activateAiConversationApi,
-    renameAiConversationApi,
     deleteAiConversationApi,
     fetchAiSkillsApi,
     fetchAiAvailabilityApi
@@ -260,23 +259,6 @@ export async function openConversation(id) {
 }
 
 /**
- * @param {string} id
- * @param {string} title
- * @returns {Promise<{ok: boolean, error?: string}>}
- */
-export async function renameConversation(id, title) {
-    try {
-        await renameAiConversationApi(id, title);
-        if (id === activeConversation.id) activeConversation.title = title;
-        await refreshConversations();
-        emit();
-        return { ok: true };
-    } catch {
-        return { ok: false, error: 'Could not rename that conversation' };
-    }
-}
-
-/**
  * Deletes a saved thread. Deleting the open one falls back to whatever the
  * server made active, so the assistant always has somewhere to write.
  * @param {string} id
@@ -327,13 +309,6 @@ export async function toggleSkill(skillId) {
     } catch {
         return { ok: false, error: 'Skill applied, but not saved' };
     }
-}
-
-/** Re-checks availability, e.g. after the active model is switched. */
-export async function refreshAvailability() {
-    availability = await fetchAiAvailabilityApi();
-    emit();
-    return availability;
 }
 
 /**

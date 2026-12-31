@@ -28,8 +28,7 @@ Everything is **plain JSON on your machine** — no account, no cloud, no databa
 - **AI config:** `data/ai-config.json` — gitignored, file mode `0600`. Stores provider, model, API key. Never leaves your machine except in your own requests to the AI provider you configured.
 - **Back up:** copy the `data/` folder. That's the whole backup.
 - **Restore / migrate machines:** paste the `data/` folder into a fresh clone and start the server.
-- **One-click export:** Config page → General → **Export this profile** downloads the active profile as a single JSON file (also available at `GET /api/:profile/export`).
-- **Whole-install backup:** **Export everything** / **Import backup…** on the same page — see "Moving your data" below.
+- **One-click backup:** Config page → General → **Export everything** / **Import backup…** — see "Moving your data" below.
 
 - **Keep it outside the project folder** (recommended if you also change the code): write a path such as `~/VanillaBoard-data` into a file called `.data-folder` in the project, and move the contents of `data/` there. Git ignores the file.
 
@@ -176,7 +175,7 @@ For the full file tree, API surface, data models, and code rules, see [SPEC.md](
 
 ### Design philosophy
 
-"Functional Calm" — restraint over decoration. 1px borders, system font, semantic colour (epic colour + priority dot only), 8px grid. Six themes, light and dark. See [VISION.md](VISION.md) and [docs/design/DESIGN_BRIEF.md](docs/design/DESIGN_BRIEF.md).
+"Functional Calm" — restraint over decoration. 1px borders, system font, semantic colour (epic colour + priority dot only), 8px grid. Six themes, light and dark. See [VISION.md](VISION.md).
 
 ### Stack
 

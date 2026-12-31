@@ -25,7 +25,7 @@ const EXAMPLE_USERS = new Set([
 ]);
 /** `/home/...` is also the app's default profile, so these are routes, not people. */
 const HOME_ROUTES = new Set([
-    'dashboard', 'backlog', 'archive', 'reports', 'config', 'design-system',
+    'dashboard', 'backlog', 'archive', 'reports', 'config',
     'tasks', 'columns', 'epics', 'categories', 'notes'
 ]);
 

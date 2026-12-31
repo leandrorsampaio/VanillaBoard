@@ -22,12 +22,6 @@ export const DEBOUNCE_DELAY_MS = 500;
 /** How long the notes wait before trying a failed load or save again */
 export const NOTES_RETRY_DELAY_MS = 10000;
 
-/** Maximum number of gradient color steps for task cards */
-export const MAX_GRADIENT_STEPS = 20;
-
-/** Gradient index threshold below which light text is used (0-based) */
-export const LIGHT_TEXT_THRESHOLD = 12;
-
 // ===========================================
 // Data Constants
 // ===========================================
@@ -47,13 +41,6 @@ export const DEFAULT_CHECKLIST_ITEMS = [
     { text: 'Read for 30 minutes', url: '' }
 ];
 
-export const STATUS_COLUMNS = {
-    'todo': 'kanban-column[data-status="todo"]',
-    'wait': 'kanban-column[data-status="wait"]',
-    'inprogress': 'kanban-column[data-status="inprogress"]',
-    'done': 'kanban-column[data-status="done"]'
-};
-
 /** Maximum number of epics allowed */
 export const MAX_EPICS = 20;
 
@@ -66,23 +53,8 @@ export const MAX_SKILLS = 20;
 /** Source of truth: MAX_MEMORIES in server.js */
 export const MAX_MEMORIES = 40;
 
-/** Maximum length for profile letters */
-export const PROFILE_LETTERS_MAX = 3;
-
 /** Maximum number of columns allowed per profile */
 export const MAX_COLUMNS = 15;
-
-/**
- * Default columns created for every new profile.
- * Column IDs match the legacy task status values for zero-migration compatibility.
- * Source of truth: /public/js/constants.js
- */
-export const DEFAULT_COLUMNS = [
-    { id: 'todo',       name: 'To Do',       order: 0, hasArchive: false, celebrate: false },
-    { id: 'wait',       name: 'Wait',        order: 1, hasArchive: false, celebrate: false },
-    { id: 'inprogress', name: 'In Progress', order: 2, hasArchive: false, celebrate: false },
-    { id: 'done',       name: 'Done',        order: 3, hasArchive: true,  celebrate: true  }
-];
 
 /**
  * Pre-defined epic colors (20 rainbow-inspired colors).

@@ -11,7 +11,7 @@
 import { DEFAULT_CATEGORY_ID, DEFAULT_DEADLINE_URGENT_HOURS, DEFAULT_DEADLINE_WARNING_HOURS, SNOOZE_CHECK_INTERVAL_MS, MAX_ATTACHMENTS_PER_TASK, MAX_ATTACHMENT_SIZE } from './js/constants.js';
 import { parsePath } from './js/router.js';
 import { initShortcuts } from './js/shortcuts.js';
-import { initAttachments } from './js/attachments.js';
+import { initAttachments, disableAttachments, canAttach } from './js/attachments.js';
 import { buildPreviewPlan, countPreviewedChanges } from './js/board-preview.js';
 import { buildSuggestions } from './js/assistant-suggestions.js';
 import * as assistantChat from './js/assistant-chat.js';
@@ -39,7 +39,7 @@ import {
     columns,
     setColumns
 } from './js/state.js';
-import { fetchTasksApi, moveTaskApi, archiveTasksApi, fetchEpicsApi, fetchCategoriesApi, fetchProfilesApi, fetchProfilesWithPageApi, setApiBase, fetchColumnsApi, uploadAttachmentApi, captureTaskApi, classifyTaskApi, deleteTaskApi, fetchProposalsApi, applyProposalApi, applyAllProposalsApi, rejectProposalApi, rejectAllProposalsApi } from './js/api.js';
+import { fetchTasksApi, moveTaskApi, archiveTasksApi, fetchEpicsApi, fetchCategoriesApi, fetchProfilesApi, fetchProfilesWithPageApi, fetchFeaturesApi, setApiBase, fetchColumnsApi, uploadAttachmentApi, captureTaskApi, classifyTaskApi, deleteTaskApi, fetchProposalsApi, applyProposalApi, applyAllProposalsApi, rejectProposalApi, rejectAllProposalsApi } from './js/api.js';
 // Column-delete confirmation is fully handled inside config-page.js — no
 // separate import needed since the v2.38.3 dead-modal cleanup.
 import {
@@ -759,7 +759,7 @@ import {
      */
     async function attachDroppedFiles(taskId, files) {
         const task = findTask(taskId);
-        if (!task || files.length === 0) return;
+        if (!task || files.length === 0 || !canAttach()) return;
 
         const existing = task.attachments || [];
         const room = MAX_ATTACHMENTS_PER_TASK - existing.length;
@@ -1556,6 +1556,9 @@ import {
         const { alias, page } = parsePath();
         setApiBase(alias);
         const profilesAnswer = fetchProfilesWithPageApi();
+        fetchFeaturesApi()
+            .then(({ attachments }) => { if (!attachments) disableAttachments(); })
+            .catch(() => { /* the tab stays; an upload then says what is wrong */ });
         const boardAnswer = page !== 'board' ? null
             : Promise.allSettled([fetchCategoriesApi(), fetchEpicsApi(), fetchTasksApi()]);
         const proposalsAnswer = page !== 'board' ? null : fetchProposalsApi().catch(() => []);
@@ -1624,12 +1627,6 @@ import {
                     initConfigPage(elements.pageView, { elements }).catch(err => {
                         console.error('Config page error:', err);
                         if (elements.toaster) elements.toaster.error('Failed to load config page');
-                    });
-                } else if (page === 'design-system') {
-                    const { initDesignSystemPage } = await import('./js/design-system-page.js');
-                    initDesignSystemPage(elements.pageView).catch(err => {
-                        console.error('Design system page error:', err);
-                        if (elements.toaster) elements.toaster.error('Failed to load design system page');
                     });
                 } else {
                     renderPlaceholderPage(page);
