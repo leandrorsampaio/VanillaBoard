@@ -38,6 +38,8 @@ function fakeBoard({ access = 'full', over = {} } = {}) {
     };
     const api = async (method, path, body) => {
         calls.push({ method, path, body });
+        const parts = path.match(/^\/api\/work\/read\?parts=(.+)$/)?.[1].split(',');
+        if (parts && !data[`GET ${path}`]) return { parts: Object.fromEntries(parts.map(name => [name, data[`GET /api/work/${name}`]])), failed: [] };
         const answer = data[`${method} ${path}`];
         if (answer instanceof Error) throw answer;
         if (typeof answer === 'function') return answer(body);
@@ -269,13 +271,26 @@ describe('tools', () => {
         assert.strictEqual(busy.writes().length, 2);
     });
 
+    it('reads the board in two requests, and says so when a part cannot be read', async () => {
+        const board = fakeBoard();
+        await board.tools.call('get_overview', {});
+        assert.deepStrictEqual(board.calls.map(c => c.path), ['/api/mcp', '/api/profiles', '/api/profiles',
+            '/api/work/read?parts=columns,categories,epics,tasks,archived']);
+        const broken = fakeBoard({ over: {
+            'GET /api/work/read?parts=columns,categories,epics,notes': { parts: {}, failed: ['notes'] }
+        } });
+        assert.match((await broken.tools.call('get_notes', {})).text, /could not read: notes/);
+    });
+
     it('gives a report without the board in it, unless asked', async () => {
         const task = { id: 't1', title: 'Late', description: 'long words', epicName: 'Launch' };
         const report = {
             id: 'r1', title: 'Week 25', summary: { tldr: 'fine' }, notes: 'n',
             activity: { completed: [task], created: [] }, content: { columns: [{ tasks: [task] }] }
         };
-        const board = fakeBoard({ over: { 'GET /api/work/reports': [report, { id: 'old', title: 'No activity' }] } });
+        const board = fakeBoard({ over: {
+            'GET /api/work/reports/r1': report, 'GET /api/work/reports/old': { id: 'old', title: 'No activity' }
+        } });
         const get = async (args) => JSON.parse((await board.tools.call('get_report', args)).text);
         assert.deepStrictEqual(await get({ id: 'r1' }), {
             id: 'r1', title: 'Week 25', summary: { tldr: 'fine' }, notes: 'n',

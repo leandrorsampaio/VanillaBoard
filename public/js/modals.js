@@ -782,9 +782,15 @@ export function renderReportView(report, elements) {
     // Determine which format this report uses
     const isNewFormat = Array.isArray(report.content?.columns);
 
+    // The columns hold titles only. A task worked on in the period has its
+    // description in the activity; reports made before 2.72 have them in both.
+    const { completed = [], advanced = [], created = [] } = report.activity || {};
+    const descriptions = new Map([...completed, ...advanced, ...created].map(t => [t.id, t.description]));
+    const describe = task => ({ ...task, description: task.description || descriptions.get(task.id) });
+
     const columnSectionsHtml = isNewFormat
         ? report.content.columns.map(col =>
-            renderReportSection(escapeHtml(col.columnName), col.tasks)
+            renderReportSection(escapeHtml(col.columnName), col.tasks.map(describe))
           ).join('')
         : [
             renderReportSection('Completed Tasks (Archived)', report.content.archived),

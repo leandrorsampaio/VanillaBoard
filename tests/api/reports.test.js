@@ -35,7 +35,7 @@ function makeRequest(method, urlPath, body = null) {
         const options = {
             hostname: url.hostname,
             port: url.port,
-            path: url.pathname,
+            path: url.pathname + url.search,
             method: method,
             headers: { 'Content-Type': 'application/json' }
         };
@@ -135,6 +135,12 @@ describe('Reports API', () => {
             const response = await get('/api/tests/reports');
             assert.strictEqual(response.body.length, 2);
         });
+
+        it('lists only titles and dates with ?view=list', async () => {
+            const { body: { id, title, generatedDate, dateRange } } = await post('/api/tests/reports/generate');
+            const response = await get('/api/tests/reports?view=list');
+            assert.deepStrictEqual(response.body, [{ id, title, generatedDate, dateRange }]);
+        });
     });
 
     // -------------------------------------------
@@ -207,6 +213,24 @@ describe('Reports API', () => {
             const doneCol = response.body.content.columns.find(c => c.columnId === 'done');
             assert.strictEqual(todoCol.tasks.length, 1);
             assert.strictEqual(doneCol.tasks.length, 1);
+        });
+
+        it('keeps the description of the work, and only titles for the rest of the board', async () => {
+            const old = new Date(Date.now() - 30 * 86400000).toISOString();
+            await fs.writeFile(TASKS_FILE, JSON.stringify([
+                { id: 'fresh', title: 'Fresh', description: 'new words', status: 'todo', category: 1, position: 0, createdDate: new Date().toISOString(), log: [] },
+                { id: 'stale', title: 'Stale', description: 'old words', status: 'todo', category: 1, position: 1, createdDate: old, log: [] }
+            ]));
+
+            const { body } = await post('/api/tests/reports/generate');
+
+            const todo = body.content.columns.find(c => c.columnId === 'todo');
+            assert.deepStrictEqual(todo.tasks, [
+                { id: 'fresh', title: 'Fresh', category: 1, categoryName: 'Non categorized' },
+                { id: 'stale', title: 'Stale', category: 1, categoryName: 'Non categorized' }
+            ]);
+            assert.strictEqual(body.activity.created[0].description, 'new words');
+            assert.deepStrictEqual(body.activity.attention, [todo.tasks[1]]);
         });
 
         it('captures notes in report', async () => {

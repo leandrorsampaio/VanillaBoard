@@ -1326,18 +1326,24 @@ function normalizeProfileDefaults(profiles) {
     return false;
 }
 
+/**
+ * All profiles, with exactly one default. Repairs the stored list when needed.
+ * @returns {Promise<Array<Object>>}
+ */
+const readProfiles = () => withDocLock(PROFILES_DOC, async () => {
+    const profiles = await readDoc(PROFILES_DOC, []);
+    if (normalizeProfileDefaults(profiles)) await writeDoc(PROFILES_DOC, profiles);
+    return profiles;
+});
+
 // GET all profiles
-app.get('/api/profiles', lockProfiles(async (req, res) => {
+app.get('/api/profiles', async (req, res) => {
     try {
-        const profiles = await readDoc(PROFILES_DOC, []);
-        if (normalizeProfileDefaults(profiles)) {
-            await writeDoc(PROFILES_DOC, profiles);
-        }
-        res.json(profiles);
+        res.json(await readProfiles());
     } catch (error) {
         res.status(500).json({ error: 'Failed to read profiles' });
     }
-}));
+});
 
 // GET default profile
 app.get('/api/profiles/default', async (req, res) => {
@@ -1819,14 +1825,73 @@ app.put('/api/mcp', writeLimiter, async (req, res) => {
 // Profile-Scoped API Routes
 // ===========================================
 
-// GET all active tasks
-app.get('/api/:profile/tasks', resolveProfile, async (req, res) => {
-    try {
-        const tasks = await readDoc(req.profileDocs.tasks, []);
-        res.json(tasks);
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to read tasks' });
+/**
+ * What a page can read from one profile. Each name is also its address:
+ * GET /api/:profile/tasks, GET /api/:profile/ai/skills and so on.
+ * @type {Object<string, (req: Object) => any>}
+ */
+const PROFILE_PARTS = {
+    tasks: req => readDoc(req.profileDocs.tasks, []),
+    archived: req => readDoc(req.profileDocs.archived, []),
+    columns: req => req.columns,
+    categories: req => readDoc(req.profileDocs.categories, DEFAULT_CATEGORIES),
+    epics: req => readDoc(req.profileDocs.epics, []),
+    notes: req => readDoc(req.profileDocs.notes, { content: '' }),
+    'ai/memory': req => readDoc(req.profileDocs.aiMemory, []),
+    'ai/proposals': req => readDoc(req.profileDocs.aiProposals, []),
+    'ai/skills': req => readDoc(req.profileDocs.aiSkills, []),
+    'ai/staged': req => readDoc(req.profileDocs.aiStaged, []),
+    // The active conversation, with its transcript
+    'ai/conversation': async req => {
+        const store = await readConversationStore(req);
+        const active = store.conversations.find(c => c.id === store.activeId);
+        return {
+            id: active.id,
+            title: active.title,
+            skillIds: active.skillIds || [],
+            mode: active.mode || 'chat',
+            messages: active.messages || []
+        };
+    },
+    // The saved conversations, newest first, without transcripts
+    'ai/conversations': async req => {
+        const store = await readConversationStore(req);
+        const conversations = [...store.conversations]
+            .sort((a, b) => Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0))
+            .map(toConversationSummary);
+        return { activeId: store.activeId, conversations };
     }
+};
+
+/** What every profile shares, readable in the same request as the parts above. */
+const SHARED_PARTS = {
+    profiles: () => readProfiles(),
+    'ai/availability': () => aiAvailability()
+};
+
+for (const [part, read] of Object.entries(PROFILE_PARTS)) {
+    app.get(`/api/:profile/${part}`, resolveProfile, async (req, res) => {
+        try {
+            res.json(await read(req));
+        } catch (error) {
+            res.status(500).json({ error: `Failed to read ${part}` });
+        }
+    });
+}
+
+// GET several parts in one answer: ?parts=tasks,epics,ai/skills. One part that
+// cannot be read is named in `failed`; the others still arrive.
+app.get('/api/:profile/read', resolveProfile, async (req, res) => {
+    const readers = { ...PROFILE_PARTS, ...SHARED_PARTS };
+    const names = [...new Set((req.query.parts || '').split(','))];
+    const unknown = names.find(name => !Object.hasOwn(readers, name));
+    if (unknown !== undefined) return res.status(400).json({ error: `Unknown part "${unknown}"` });
+
+    const results = await Promise.allSettled(names.map(async name => readers[name](req)));
+    res.json({
+        parts: Object.fromEntries(names.map((name, i) => [name, results[i].value])),
+        failed: names.filter((name, i) => results[i].status === 'rejected')
+    });
 });
 
 // POST create new task
@@ -2476,22 +2541,29 @@ app.post('/api/:profile/reports/generate', resolveProfile, writeLimiter, lockRep
         const epics = await readDoc(req.profileDocs.epics, []);
         const epicLookup = new Map(epics.map(e => [e.id, e]));
 
-        const mapTask = t => ({
-            id: t.id,
-            title: t.title,
-            description: t.description,
-            category: t.category || 1,
-            categoryName: categoryLookup.get(t.category || 1) || 'Non categorized',
-            epicId: t.epicId || null,
-            epicName: t.epicId ? (epicLookup.get(t.epicId)?.name || null) : null,
-            points: t.points ?? null
-        });
+        // Without its description, and without fields that are empty. Every
+        // report lists the whole board, so with descriptions a year of weekly
+        // reports on 1,000 tasks took 51 MB.
+        const nameTask = t => {
+            const epicName = epicLookup.get(t.epicId)?.name;
+            return {
+                id: t.id,
+                title: t.title,
+                category: t.category || 1,
+                categoryName: categoryLookup.get(t.category || 1) || 'Non categorized',
+                ...(t.epicId && { epicId: t.epicId }),
+                ...(epicName && { epicName }),
+                ...(t.points && { points: t.points })
+            };
+        };
+        // What was worked on keeps its description: that is the record.
+        const mapTask = t => ({ ...nameTask(t), ...(t.description && { description: t.description }) });
 
         // Snapshot all columns in board order, capturing current column names
         const columnsSnapshot = req.columns.map(col => ({
             columnId: col.id,
             columnName: col.name,
-            tasks: tasks.filter(t => t.status === col.id).map(mapTask)
+            tasks: tasks.filter(t => t.status === col.id).map(nameTask)
         }));
 
         // ---- The reporting period ----
@@ -2554,7 +2626,7 @@ app.post('/api/:profile/reports/generate', resolveProfile, writeLimiter, lockRep
                     (t.deadline && Date.parse(t.deadline) < now.getTime()) ||
                     ![t.createdDate, ...(t.log || []).map(e => e.date)].some(inPeriod)
                 )
-                .map(mapTask)
+                .map(nameTask)
         };
 
         const report = {
@@ -2643,16 +2715,6 @@ app.post('/api/:profile/tasks/archive', resolveProfile, writeLimiter, lockTasksA
         res.status(500).json({ error: 'Failed to archive tasks' });
     }
 }));
-
-// GET all archived tasks
-app.get('/api/:profile/archived', resolveProfile, async (req, res) => {
-    try {
-        const archivedTasks = await readDoc(req.profileDocs.archived, []);
-        res.json(archivedTasks);
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to read archived tasks' });
-    }
-});
 
 // GET full profile data export — one JSON bundle of everything the profile
 // owns. Backs the "your data, your machine" promise with a one-click export.
@@ -2780,12 +2842,20 @@ app.post('/api/:profile/reports/:id/summarise', resolveProfile, aiLimiter, async
             return res.status(200).json({ summarised: false, reason: resolved.error, report });
         }
 
-        const [epics, memories] = await Promise.all([
+        const [epics, memories, tasks] = await Promise.all([
             readDoc(req.profileDocs.epics, []),
-            readDoc(req.profileDocs.aiMemory, [])
+            readDoc(req.profileDocs.aiMemory, []),
+            readDoc(req.profileDocs.tasks, [])
         ]);
 
-        const systemPrompt = buildReportSummaryPrompt(report, epics, memories, zoneOf(req.body?.timeZone));
+        // A report names the tasks that need attention without their
+        // descriptions; the model gets those from the board as it is now.
+        const descriptions = new Map(tasks.map(t => [t.id, t.description]));
+        const attention = (report.activity.attention || [])
+            .map(t => ({ ...t, description: t.description ?? descriptions.get(t.id) }));
+        const systemPrompt = buildReportSummaryPrompt(
+            { ...report, activity: { ...report.activity, attention } },
+            epics, memories, zoneOf(req.body?.timeZone));
         const messages = [{ role: 'user', content: 'Summarise this period for my one-to-one.' }];
 
         let call;
@@ -2853,11 +2923,12 @@ app.post('/api/:profile/reports/:id/summarise', resolveProfile, aiLimiter, async
     }
 });
 
-// GET all reports
+// GET all reports; ?view=list leaves out what is in them
 app.get('/api/:profile/reports', resolveProfile, async (req, res) => {
     try {
         const reports = await readDoc(req.profileDocs.reports, []);
-        res.json(reports);
+        res.json(req.query.view !== 'list' ? reports
+            : reports.map(({ id, title, generatedDate, dateRange }) => ({ id, title, generatedDate, dateRange })));
     } catch (error) {
         res.status(500).json({ error: 'Failed to read reports' });
     }
@@ -2930,16 +3001,6 @@ app.delete('/api/:profile/reports/:id', resolveProfile, writeLimiter, lockReport
     }
 }));
 
-// GET notes
-app.get('/api/:profile/notes', resolveProfile, async (req, res) => {
-    try {
-        const notes = await readDoc(req.profileDocs.notes, { content: '' });
-        res.json(notes);
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to read notes' });
-    }
-});
-
 // POST save notes
 app.post('/api/:profile/notes', resolveProfile, writeLimiter, locked(f => f.notes)(async (req, res) => {
     try {
@@ -2967,16 +3028,6 @@ app.post('/api/:profile/notes', resolveProfile, writeLimiter, locked(f => f.note
 // ===========================================
 // Epic API Routes
 // ===========================================
-
-// GET all epics
-app.get('/api/:profile/epics', resolveProfile, async (req, res) => {
-    try {
-        const epics = await readDoc(req.profileDocs.epics, []);
-        res.json(epics);
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to read epics' });
-    }
-});
 
 /**
  * Validates an epic's context fields — the stakeholder, cadence and
@@ -3174,11 +3225,6 @@ app.delete('/api/:profile/epics/:id', resolveProfile, writeLimiter, locked(f => 
 // ===========================================
 // Column API Routes
 // ===========================================
-
-// GET all columns for a profile (sorted by order)
-app.get('/api/:profile/columns', resolveProfile, async (req, res) => {
-    res.json(req.columns);
-});
 
 // POST create new column
 app.post('/api/:profile/columns', resolveProfile, writeLimiter, lockColumns(async (req, res) => {
@@ -3411,16 +3457,6 @@ app.delete('/api/:profile/columns/:id', resolveProfile, writeLimiter, lockColumn
 // ===========================================
 // Category API Routes
 // ===========================================
-
-// GET all categories
-app.get('/api/:profile/categories', resolveProfile, async (req, res) => {
-    try {
-        const categories = await readDoc(req.profileDocs.categories, DEFAULT_CATEGORIES);
-        res.json(categories);
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to read categories' });
-    }
-});
 
 // POST create new category
 app.post('/api/:profile/categories', resolveProfile, writeLimiter, lockCategories(async (req, res) => {
@@ -4041,30 +4077,29 @@ app.put('/api/ai/config/active', writeLimiter, lockAiConfig(async (req, res) => 
  */
 const MAX_CONVERSATION_MESSAGES = 200;
 
-// GET whether the AI is usable right now. The client calls this before
-// enabling chat so an unconfigured or key-less setup degrades to an
-// explanation instead of a failed request. Never returns the key itself.
-app.get('/api/ai/availability', async (req, res) => {
+/**
+ * Whether the AI is usable right now. The client asks this before enabling
+ * chat, so an unconfigured or key-less setup degrades to an explanation
+ * instead of a failed request. Never returns the key itself, and never throws.
+ * @returns {Promise<{available: boolean, reason?: string, message?: string,
+ *                    provider?: string, model?: string, name?: string}>}
+ */
+async function aiAvailability() {
+    const no = (reason, message) => ({ available: false, reason, message });
     try {
         const aiConfig = migrateAiConfig(await readDoc(AI_CONFIG_DOC, {}));
         const cfg = (aiConfig.configs || []).find(c => c.id === aiConfig.activeConfigId);
-
-        if (!cfg) {
-            return res.json({ available: false, reason: 'no-config', message: 'No AI configuration yet.' });
-        }
+        if (!cfg) return no('no-config', 'No AI configuration yet.');
         const providerMeta = AI_PROVIDERS[cfg.provider];
-        if (!providerMeta) {
-            return res.json({ available: false, reason: 'unknown-provider', message: 'This configuration names an unknown provider.' });
-        }
-        if (providerMeta.requiresKey && !cfg.apiKey) {
-            return res.json({ available: false, reason: 'no-key', message: `No API key set for ${providerMeta.label}.` });
-        }
-        res.json({ available: true, provider: cfg.provider, model: cfg.model, name: cfg.name });
+        if (!providerMeta) return no('unknown-provider', 'This configuration names an unknown provider.');
+        if (providerMeta.requiresKey && !cfg.apiKey) return no('no-key', `No API key set for ${providerMeta.label}.`);
+        return { available: true, provider: cfg.provider, model: cfg.model, name: cfg.name };
     } catch (error) {
-        // Availability itself must never throw the UI into an error state
-        res.json({ available: false, reason: 'error', message: 'Could not read AI configuration.' });
+        return no('error', 'Could not read AI configuration.');
     }
-});
+}
+
+app.get('/api/ai/availability', async (req, res) => res.json(await aiAvailability()));
 
 // Test-only: return the system prompt that would be sent for this profile, so
 // the board snapshot can be asserted without a live AI provider. Registered
@@ -4333,15 +4368,6 @@ async function persistAiToolOutput(req, { rawTasks, toolCalls, epics, categories
 // ===========================================
 
 
-// GET all memories (approved and awaiting review)
-app.get('/api/:profile/ai/memory', resolveProfile, async (req, res) => {
-    try {
-        res.json(await readDoc(req.profileDocs.aiMemory, []));
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to read memory' });
-    }
-});
-
 // POST add a memory by hand — approved immediately, since the user wrote it
 app.post('/api/:profile/ai/memory', resolveProfile, writeLimiter, lockMemory(async (req, res) => {
     try {
@@ -4432,16 +4458,6 @@ async function loadProposalContext(req) {
         categoryNames: new Map(categories.map(c => [c.id, c.name]))
     };
 }
-
-// GET all pending proposals
-app.get('/api/:profile/ai/proposals', resolveProfile, async (req, res) => {
-    try {
-        const proposals = await readDoc(req.profileDocs.aiProposals, []);
-        res.json(proposals);
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to read proposals' });
-    }
-});
 
 // POST apply one proposal — the only path from the buffer to the board
 app.post('/api/:profile/ai/proposals/:id/apply', resolveProfile, writeLimiter, lockProposalsAndTasks(async (req, res) => {
@@ -4611,15 +4627,6 @@ app.get('/api/:profile/ai/memory/markdown', resolveProfile, async (req, res) => 
 // AI Skills Routes (profile-scoped)
 // ===========================================
 
-// GET all skills
-app.get('/api/:profile/ai/skills', resolveProfile, async (req, res) => {
-    try {
-        res.json(await readDoc(req.profileDocs.aiSkills, []));
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to read skills' });
-    }
-});
-
 // POST a new skill
 app.post('/api/:profile/ai/skills', resolveProfile, writeLimiter, lockSkills(async (req, res) => {
     try {
@@ -4787,23 +4794,6 @@ const toConversationSummary = (c) => ({
     messageCount: (c.messages || []).length
 });
 
-// GET the active conversation, with its transcript
-app.get('/api/:profile/ai/conversation', resolveProfile, async (req, res) => {
-    try {
-        const store = await readConversationStore(req);
-        const active = store.conversations.find(c => c.id === store.activeId);
-        res.json({
-            id: active.id,
-            title: active.title,
-            skillIds: active.skillIds || [],
-            mode: active.mode || 'chat',
-            messages: active.messages || []
-        });
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to read conversation' });
-    }
-});
-
 // PUT replace the active conversation's transcript. The client owns the
 // transcript and writes it back after each exchange; the server bounds its
 // length and keeps the title in step with the opening message.
@@ -4854,19 +4844,6 @@ app.delete('/api/:profile/ai/conversation', resolveProfile, writeLimiter, lockCo
         res.status(500).json({ error: 'Failed to clear conversation' });
     }
 }));
-
-// GET the list of saved conversations, newest first, without transcripts
-app.get('/api/:profile/ai/conversations', resolveProfile, async (req, res) => {
-    try {
-        const store = await readConversationStore(req);
-        const conversations = [...store.conversations]
-            .sort((a, b) => Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0))
-            .map(toConversationSummary);
-        res.json({ activeId: store.activeId, conversations });
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to read conversations' });
-    }
-});
 
 // POST start a new conversation and make it active
 app.post('/api/:profile/ai/conversations', resolveProfile, writeLimiter, lockConversation(async (req, res) => {
@@ -4967,15 +4944,6 @@ app.delete('/api/:profile/ai/conversations/:id', resolveProfile, writeLimiter, l
         res.status(500).json({ error: 'Failed to delete conversation' });
     }
 }));
-
-app.get('/api/:profile/ai/staged', resolveProfile, async (req, res) => {
-    try {
-        const staged = await readDoc(req.profileDocs.aiStaged, []);
-        res.json(staged);
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to read staged tasks' });
-    }
-});
 
 // POST create a staged task manually
 app.post('/api/:profile/ai/staged', resolveProfile, writeLimiter, lockStaged(async (req, res) => {

@@ -27,41 +27,86 @@ export function reportMissingProfile(body) {
 }
 
 /**
- * Parses a fetch Response, throwing on non-2xx status (with the server's
- * error message when available). Used by the throwing-style wrappers so
- * callers' try/catch rollback paths actually fire on HTTP errors — without
- * this, a 400/429 resolves with the error body and silently corrupts state.
- * The { ok, error } wrappers below handle errors inline instead.
- *
- * The error also carries `status` and `body`: a 409 says what is stored now.
- * @param {Response} response
- * @returns {Promise<any>} Parsed JSON body
+ * One request. Data goes as JSON; text goes as it is.
+ * @param {string} method
+ * @param {string} url
+ * @param {Object|string} [data]
+ * @returns {Promise<Response>}
  */
-async function parseOrThrow(response) {
-    if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        reportMissingProfile(body);
-        throw Object.assign(new Error(body.error || `Request failed (${response.status})`), { status: response.status, body });
-    }
-    return response.json();
+function send(method, url, data) {
+    return fetch(url, data === undefined ? { method } : {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: typeof data === 'string' ? data : JSON.stringify(data)
+    });
 }
 
 /**
- * fetch() for the { ok, error } wrappers, whose callers have no catch. An
- * unreachable server, or an answer that is not JSON (a proxy's error page),
- * comes back as a failed Response with a message to show.
- * @param {string} url
- * @param {RequestInit} [options]
- * @returns {Promise<Response>}
+ * The parsed body of an answer. Throws the server's message for anything but a
+ * 2xx, so a caller's rollback runs. The error also carries `status` and
+ * `body`: a 409 says what is stored now.
+ * @param {Response} response
+ * @returns {Promise<any>}
  */
-async function request(url, options) {
+async function parseOrThrow(response) {
+    if (response.ok) return response.json();
+    const body = await response.json().catch(() => ({}));
+    reportMissingProfile(body);
+    throw Object.assign(new Error(body.error || `Request failed (${response.status})`), { status: response.status, body });
+}
+
+/** A request whose caller has a catch: resolves to the answer, or throws. */
+const call = async (method, url, data) => parseOrThrow(await send(method, url, data));
+
+/**
+ * A request whose caller has no catch: never throws. An unreachable server, or
+ * an answer that is not JSON (a proxy's error page), is a failure with a
+ * message to show.
+ * @param {string} failure - The message when the server gives none
+ * @param {string} method
+ * @param {string} url
+ * @param {Object} [data]
+ * @returns {Promise<{ok: boolean, data?: any, error?: string, status?: number, body?: Object}>}
+ */
+async function attempt(failure, method, url, data) {
     try {
-        const response = await fetch(url, options);
-        if (response.headers.get('content-type')?.includes('json')) return response;
+        const response = await send(method, url, data);
+        if (response.headers.get('content-type')?.includes('json')) {
+            const body = await response.json();
+            if (response.ok) return { ok: true, data: body };
+            // An install-wide address has other reasons to miss a profile.
+            if (url.startsWith(`${apiBase}/`)) reportMissingProfile(body);
+            return { ok: false, error: body.error || failure, status: response.status, body };
+        }
     } catch {
         // Answered below, like an answer that is not JSON
     }
-    return new Response(JSON.stringify({ error: 'Cannot reach the server' }), { status: 503 });
+    return { ok: false, error: 'Cannot reach the server', status: 503, body: {} };
+}
+
+/** @type {{names: Set<string>, answer: Promise<Object>}|null} What was asked for in this moment. */
+let asked = null;
+
+/**
+ * Reads one part of the profile. Everything asked for in the same moment (a
+ * Promise.all, say) goes out as one request: a page used to make ten.
+ * @param {string} part - A name the server's PROFILE_PARTS or SHARED_PARTS has
+ * @returns {Promise<any>}
+ */
+async function readPart(part) {
+    if (!asked) {
+        const names = new Set();
+        // Runs once the code that is asking now has finished asking.
+        const answer = Promise.resolve().then(() => {
+            asked = null;
+            return call('GET', `${apiBase}/read?parts=${[...names]}`);
+        });
+        asked = { names, answer };
+    }
+    asked.names.add(part);
+    const { parts, failed } = await asked.answer;
+    if (failed.includes(part)) throw new Error(`Failed to read ${part}`);
+    return parts[part];
 }
 
 /**
@@ -77,9 +122,8 @@ function browserTimeZone() {
  * Fetches all active tasks from the server.
  * @returns {Promise<Array<Object>>} Array of task objects
  */
-export async function fetchTasksApi() {
-    const response = await fetch(`${apiBase}/tasks`);
-    return parseOrThrow(response);
+export function fetchTasksApi() {
+    return readPart('tasks');
 }
 
 /**
@@ -91,13 +135,8 @@ export async function fetchTasksApi() {
  * @param {number} [taskData.category] - Category ID (1-6)
  * @returns {Promise<Object>} The created task object
  */
-export async function createTaskApi(taskData) {
-    const response = await fetch(`${apiBase}/tasks`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(taskData)
-    });
-    return parseOrThrow(response);
+export function createTaskApi(taskData) {
+    return call('POST', `${apiBase}/tasks`, taskData);
 }
 
 /**
@@ -106,13 +145,8 @@ export async function createTaskApi(taskData) {
  * @param {Object} taskData - The fields to update
  * @returns {Promise<Object>} The updated task object
  */
-export async function updateTaskApi(id, taskData) {
-    const response = await fetch(`${apiBase}/tasks/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(taskData)
-    });
-    return parseOrThrow(response);
+export function updateTaskApi(id, taskData) {
+    return call('PUT', `${apiBase}/tasks/${id}`, taskData);
 }
 
 /**
@@ -120,9 +154,8 @@ export async function updateTaskApi(id, taskData) {
  * @param {string} id - The task ID to delete
  * @returns {Promise<Object>} Success response
  */
-export async function deleteTaskApi(id) {
-    const response = await fetch(`${apiBase}/tasks/${id}`, { method: 'DELETE' });
-    return parseOrThrow(response);
+export function deleteTaskApi(id) {
+    return call('DELETE', `${apiBase}/tasks/${id}`);
 }
 
 /**
@@ -132,33 +165,16 @@ export async function deleteTaskApi(id) {
  * @param {number} newPosition - Zero-based position in the target column
  * @returns {Promise<Object>} The moved task object
  */
-export async function moveTaskApi(id, newStatus, newPosition) {
-    const response = await fetch(`${apiBase}/tasks/${id}/move`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ newStatus, newPosition })
-    });
-    return parseOrThrow(response);
+export function moveTaskApi(id, newStatus, newPosition) {
+    return call('POST', `${apiBase}/tasks/${id}/move`, { newStatus, newPosition });
 }
 
 /**
  * Generates a report snapshot via the API.
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
-export async function generateReportApi() {
-    const response = await request(`${apiBase}/reports/generate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ timeZone: browserTimeZone() })
-    });
-
-    if (!response.ok) {
-        const error = await response.json();
-        return { ok: false, error: error.error || 'Failed to generate report' };
-    }
-
-    const data = await response.json();
-    return { ok: true, data };
+export function generateReportApi() {
+    return attempt('Failed to generate report', 'POST', `${apiBase}/reports/generate`, { timeZone: browserTimeZone() });
 }
 
 /**
@@ -166,29 +182,16 @@ export async function generateReportApi() {
  * @param {string} columnId - The column ID whose tasks should be archived
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
-export async function archiveTasksApi(columnId) {
-    const response = await request(`${apiBase}/tasks/archive`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(columnId ? { columnId } : {})
-    });
-
-    if (!response.ok) {
-        const error = await response.json();
-        return { ok: false, error: error.error || 'Failed to archive tasks' };
-    }
-
-    const data = await response.json();
-    return { ok: true, data };
+export function archiveTasksApi(columnId) {
+    return attempt('Failed to archive tasks', 'POST', `${apiBase}/tasks/archive`, columnId ? { columnId } : {});
 }
 
 /**
  * Fetches all archived tasks from the server.
  * @returns {Promise<Array<Object>>} Array of archived task objects
  */
-export async function fetchArchivedTasksApi() {
-    const response = await fetch(`${apiBase}/archived`);
-    return parseOrThrow(response);
+export function fetchArchivedTasksApi() {
+    return readPart('archived');
 }
 
 /**
@@ -196,19 +199,8 @@ export async function fetchArchivedTasksApi() {
  * @param {string} id - The archived task ID to restore
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
-export async function restoreArchivedTaskApi(id) {
-    const response = await request(`${apiBase}/archived/${id}/restore`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' }
-    });
-
-    if (!response.ok) {
-        const error = await response.json();
-        return { ok: false, error: error.error || 'Failed to restore task' };
-    }
-
-    const data = await response.json();
-    return { ok: true, data };
+export function restoreArchivedTaskApi(id) {
+    return attempt('Failed to restore task', 'POST', `${apiBase}/archived/${id}/restore`);
 }
 
 /**
@@ -216,33 +208,25 @@ export async function restoreArchivedTaskApi(id) {
  * categories, notes, reports, staged tasks + the profile itself).
  * @returns {Promise<Object>} The export bundle
  */
-export async function fetchProfileExportApi() {
-    const response = await fetch(`${apiBase}/export`);
-    return parseOrThrow(response);
+export function fetchProfileExportApi() {
+    return call('GET', `${apiBase}/export`);
 }
 
 /**
- * Fetches all reports from the server.
- * @returns {Promise<Array<Object>>} Array of report objects
+ * Fetches the list of reports: id, title and dates, without their contents.
+ * @returns {Promise<Array<Object>>}
  */
-export async function fetchReportsApi() {
-    const response = await fetch(`${apiBase}/reports`);
-    return parseOrThrow(response);
+export function fetchReportsApi() {
+    return call('GET', `${apiBase}/reports?view=list`);
 }
 
 /**
- * Updates a report title via the API.
- * @param {string} id - The report ID to update
- * @param {string} title - The new title
- * @returns {Promise<Object>} The updated report object
+ * Fetches one report in full.
+ * @param {string} id
+ * @returns {Promise<Object>}
  */
-export async function updateReportTitleApi(id, title) {
-    const response = await fetch(`${apiBase}/reports/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title })
-    });
-    return parseOrThrow(response);
+export function fetchReportApi(id) {
+    return call('GET', `${apiBase}/reports/${id}`);
 }
 
 /**
@@ -250,9 +234,8 @@ export async function updateReportTitleApi(id, title) {
  * @param {string} id - The report ID to delete
  * @returns {Promise<Object>} Success response
  */
-export async function deleteReportApi(id) {
-    const response = await fetch(`${apiBase}/reports/${id}`, { method: 'DELETE' });
-    return parseOrThrow(response);
+export function deleteReportApi(id) {
+    return call('DELETE', `${apiBase}/reports/${id}`);
 }
 
 // ===========================================
@@ -263,9 +246,8 @@ export async function deleteReportApi(id) {
  * Fetches all categories from the server.
  * @returns {Promise<Array<Object>>} Array of category objects
  */
-export async function fetchCategoriesApi() {
-    const response = await fetch(`${apiBase}/categories`);
-    return parseOrThrow(response);
+export function fetchCategoriesApi() {
+    return readPart('categories');
 }
 
 /**
@@ -273,20 +255,8 @@ export async function fetchCategoriesApi() {
  * @param {Object} categoryData - The category data { name, icon }
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
-export async function createCategoryApi(categoryData) {
-    const response = await request(`${apiBase}/categories`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(categoryData)
-    });
-
-    if (!response.ok) {
-        const error = await response.json();
-        return { ok: false, error: error.error || 'Failed to create category' };
-    }
-
-    const data = await response.json();
-    return { ok: true, data };
+export function createCategoryApi(categoryData) {
+    return attempt('Failed to create category', 'POST', `${apiBase}/categories`, categoryData);
 }
 
 /**
@@ -295,20 +265,8 @@ export async function createCategoryApi(categoryData) {
  * @param {Object} categoryData - The fields to update { name?, icon? }
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
-export async function updateCategoryApi(id, categoryData) {
-    const response = await request(`${apiBase}/categories/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(categoryData)
-    });
-
-    if (!response.ok) {
-        const error = await response.json();
-        return { ok: false, error: error.error || 'Failed to update category' };
-    }
-
-    const data = await response.json();
-    return { ok: true, data };
+export function updateCategoryApi(id, categoryData) {
+    return attempt('Failed to update category', 'PUT', `${apiBase}/categories/${id}`, categoryData);
 }
 
 /**
@@ -316,15 +274,8 @@ export async function updateCategoryApi(id, categoryData) {
  * @param {number} id - The category ID to delete
  * @returns {Promise<{ok: boolean, error?: string}>} Result object
  */
-export async function deleteCategoryApi(id) {
-    const response = await request(`${apiBase}/categories/${id}`, { method: 'DELETE' });
-
-    if (!response.ok) {
-        const error = await response.json();
-        return { ok: false, error: error.error || 'Failed to delete category' };
-    }
-
-    return { ok: true };
+export function deleteCategoryApi(id) {
+    return attempt('Failed to delete category', 'DELETE', `${apiBase}/categories/${id}`);
 }
 
 // ===========================================
@@ -335,9 +286,8 @@ export async function deleteCategoryApi(id) {
  * Fetches all epics from the server.
  * @returns {Promise<Array<Object>>} Array of epic objects
  */
-export async function fetchEpicsApi() {
-    const response = await fetch(`${apiBase}/epics`);
-    return parseOrThrow(response);
+export function fetchEpicsApi() {
+    return readPart('epics');
 }
 
 /**
@@ -345,20 +295,8 @@ export async function fetchEpicsApi() {
  * @param {Object} epicData - The epic data { name, color }
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
-export async function createEpicApi(epicData) {
-    const response = await request(`${apiBase}/epics`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(epicData)
-    });
-
-    if (!response.ok) {
-        const error = await response.json();
-        return { ok: false, error: error.error || 'Failed to create epic' };
-    }
-
-    const data = await response.json();
-    return { ok: true, data };
+export function createEpicApi(epicData) {
+    return attempt('Failed to create epic', 'POST', `${apiBase}/epics`, epicData);
 }
 
 /**
@@ -367,20 +305,8 @@ export async function createEpicApi(epicData) {
  * @param {Object} epicData - The fields to update { name?, color? }
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
-export async function updateEpicApi(id, epicData) {
-    const response = await request(`${apiBase}/epics/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(epicData)
-    });
-
-    if (!response.ok) {
-        const error = await response.json();
-        return { ok: false, error: error.error || 'Failed to update epic' };
-    }
-
-    const data = await response.json();
-    return { ok: true, data };
+export function updateEpicApi(id, epicData) {
+    return attempt('Failed to update epic', 'PUT', `${apiBase}/epics/${id}`, epicData);
 }
 
 /**
@@ -388,15 +314,8 @@ export async function updateEpicApi(id, epicData) {
  * @param {string} id - The epic ID to delete
  * @returns {Promise<{ok: boolean, error?: string}>} Result object
  */
-export async function deleteEpicApi(id) {
-    const response = await request(`${apiBase}/epics/${id}`, { method: 'DELETE' });
-
-    if (!response.ok) {
-        const error = await response.json();
-        return { ok: false, error: error.error || 'Failed to delete epic' };
-    }
-
-    return { ok: true };
+export function deleteEpicApi(id) {
+    return attempt('Failed to delete epic', 'DELETE', `${apiBase}/epics/${id}`);
 }
 
 // ===========================================
@@ -409,9 +328,8 @@ export async function deleteEpicApi(id) {
  * @returns {Promise<{installed: boolean, storage: string|null,
  *                    storageKinds: Array<{id: string, available: boolean}>}>}
  */
-export async function fetchInstallApi() {
-    const response = await fetch('/api/install');
-    return parseOrThrow(response);
+export function fetchInstallApi() {
+    return call('GET', '/api/install');
 }
 
 /**
@@ -421,16 +339,8 @@ export async function fetchInstallApi() {
  *   `fields` maps a field name to its error when the server rejected the input.
  */
 export async function installApi(data) {
-    const response = await fetch('/api/install', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) {
-        return { ok: false, error: result.error || 'Install failed', fields: result.fields };
-    }
-    return { ok: true, alias: result.alias };
+    const { ok, data: result, error, body } = await attempt('Install failed', 'POST', '/api/install', data);
+    return ok ? { ok, alias: result.alias } : { ok, error, fields: body.fields };
 }
 
 /**
@@ -438,9 +348,8 @@ export async function installApi(data) {
  * @returns {Promise<{access: string, levels: string[], command: string|null, script: string|null}>}
  *   `command` and `script` are null where MCP is not available (Cloudflare).
  */
-export async function fetchMcpApi() {
-    const response = await fetch('/api/mcp');
-    return parseOrThrow(response);
+export function fetchMcpApi() {
+    return call('GET', '/api/mcp');
 }
 
 /**
@@ -448,13 +357,8 @@ export async function fetchMcpApi() {
  * @param {string} access - One of `levels` from fetchMcpApi.
  * @returns {Promise<Object>} The same shape as fetchMcpApi.
  */
-export async function updateMcpApi(access) {
-    const response = await fetch('/api/mcp', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ access })
-    });
-    return parseOrThrow(response);
+export function updateMcpApi(access) {
+    return call('PUT', '/api/mcp', { access });
 }
 
 /**
@@ -463,9 +367,8 @@ export async function updateMcpApi(access) {
  * @returns {Promise<{format: string, version: number, exportedAt: string,
  *                    appVersion: string, documents: Object}>}
  */
-export async function fetchBackupApi() {
-    const response = await fetch('/api/backup');
-    return parseOrThrow(response);
+export function fetchBackupApi() {
+    return call('GET', '/api/backup');
 }
 
 /**
@@ -475,25 +378,25 @@ export async function fetchBackupApi() {
  * @returns {Promise<{ok: boolean, profiles?: number, error?: string}>}
  */
 export async function importBackupApi(text) {
-    const response = await request('/api/backup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: text
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) {
-        return { ok: false, error: result.error || `Import failed (${response.status})` };
-    }
-    return { ok: true, profiles: result.profiles };
+    const { ok, data, error } = await attempt('Import failed', 'POST', '/api/backup', text);
+    return ok ? { ok, profiles: data.profiles } : { ok, error };
+}
+
+/**
+ * Fetches all profiles together with what else the page asks for at this
+ * moment. Fails when the profile in the address does not exist.
+ * @returns {Promise<Array<Object>>} Array of profile objects
+ */
+export function fetchProfilesWithPageApi() {
+    return readPart('profiles');
 }
 
 /**
  * Fetches all profiles from the server.
  * @returns {Promise<Array<Object>>} Array of profile objects
  */
-export async function fetchProfilesApi() {
-    const response = await fetch('/api/profiles');
-    return parseOrThrow(response);
+export function fetchProfilesApi() {
+    return call('GET', '/api/profiles');
 }
 
 /**
@@ -501,20 +404,8 @@ export async function fetchProfilesApi() {
  * @param {Object} data - The profile data { name, color, letters }
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
-export async function createProfileApi(data) {
-    const response = await request('/api/profiles', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-    });
-
-    if (!response.ok) {
-        const error = await response.json();
-        return { ok: false, error: error.error || 'Failed to create profile' };
-    }
-
-    const result = await response.json();
-    return { ok: true, data: result };
+export function createProfileApi(data) {
+    return attempt('Failed to create profile', 'POST', '/api/profiles', data);
 }
 
 /**
@@ -523,20 +414,8 @@ export async function createProfileApi(data) {
  * @param {Object} data - The fields to update { name?, color?, letters? }
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
-export async function updateProfileApi(id, data) {
-    const response = await request(`/api/profiles/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-    });
-
-    if (!response.ok) {
-        const error = await response.json();
-        return { ok: false, error: error.error || 'Failed to update profile' };
-    }
-
-    const result = await response.json();
-    return { ok: true, data: result };
+export function updateProfileApi(id, data) {
+    return attempt('Failed to update profile', 'PUT', `/api/profiles/${id}`, data);
 }
 
 /**
@@ -544,15 +423,8 @@ export async function updateProfileApi(id, data) {
  * @param {string} id - The profile ID to delete
  * @returns {Promise<{ok: boolean, error?: string}>} Result object
  */
-export async function deleteProfileApi(id) {
-    const response = await request(`/api/profiles/${id}`, { method: 'DELETE' });
-
-    if (!response.ok) {
-        const error = await response.json();
-        return { ok: false, error: error.error || 'Failed to delete profile' };
-    }
-
-    return { ok: true };
+export function deleteProfileApi(id) {
+    return attempt('Failed to delete profile', 'DELETE', `/api/profiles/${id}`);
 }
 
 // ===========================================
@@ -563,9 +435,8 @@ export async function deleteProfileApi(id) {
  * Fetches all columns for the active profile (sorted by order).
  * @returns {Promise<Array<Object>>} Array of column objects
  */
-export async function fetchColumnsApi() {
-    const response = await fetch(`${apiBase}/columns`);
-    return parseOrThrow(response);
+export function fetchColumnsApi() {
+    return readPart('columns');
 }
 
 /**
@@ -573,19 +444,8 @@ export async function fetchColumnsApi() {
  * @param {Object} data - The column data { name }
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
-export async function createColumnApi(data) {
-    const response = await request(`${apiBase}/columns`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-    });
-
-    if (!response.ok) {
-        const error = await response.json();
-        return { ok: false, error: error.error || 'Failed to create column' };
-    }
-
-    return { ok: true, data: await response.json() };
+export function createColumnApi(data) {
+    return attempt('Failed to create column', 'POST', `${apiBase}/columns`, data);
 }
 
 /**
@@ -594,19 +454,8 @@ export async function createColumnApi(data) {
  * @param {Object} data - The fields to update { name?, hasArchive? }
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
-export async function updateColumnApi(id, data) {
-    const response = await request(`${apiBase}/columns/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-    });
-
-    if (!response.ok) {
-        const error = await response.json();
-        return { ok: false, error: error.error || 'Failed to update column' };
-    }
-
-    return { ok: true, data: await response.json() };
+export function updateColumnApi(id, data) {
+    return attempt('Failed to update column', 'PUT', `${apiBase}/columns/${id}`, data);
 }
 
 /**
@@ -614,19 +463,8 @@ export async function updateColumnApi(id, data) {
  * @param {Array<Object>} columns - Full columns array in new order
  * @returns {Promise<{ok: boolean, data?: Array<Object>, error?: string}>} Result object
  */
-export async function reorderColumnsApi(columns) {
-    const response = await request(`${apiBase}/columns`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ columns })
-    });
-
-    if (!response.ok) {
-        const error = await response.json();
-        return { ok: false, error: error.error || 'Failed to reorder columns' };
-    }
-
-    return { ok: true, data: await response.json() };
+export function reorderColumnsApi(columns) {
+    return attempt('Failed to reorder columns', 'PUT', `${apiBase}/columns`, { columns });
 }
 
 /**
@@ -634,15 +472,8 @@ export async function reorderColumnsApi(columns) {
  * @param {string} id - The column ID to delete
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>} Result object
  */
-export async function deleteColumnApi(id) {
-    const response = await request(`${apiBase}/columns/${id}`, { method: 'DELETE' });
-
-    if (!response.ok) {
-        const error = await response.json();
-        return { ok: false, error: error.error || 'Failed to delete column' };
-    }
-
-    return { ok: true, data: await response.json() };
+export function deleteColumnApi(id) {
+    return attempt('Failed to delete column', 'DELETE', `${apiBase}/columns/${id}`);
 }
 
 // ===========================================
@@ -653,9 +484,8 @@ export async function deleteColumnApi(id) {
  * Fetches AI configuration metadata (never returns API keys).
  * @returns {Promise<{ activeConfigId: string|null, configs: Array<Object> }>}
  */
-export async function fetchAiConfigApi() {
-    const response = await fetch('/api/ai/config');
-    return parseOrThrow(response);
+export function fetchAiConfigApi() {
+    return call('GET', '/api/ai/config');
 }
 
 /**
@@ -663,17 +493,8 @@ export async function fetchAiConfigApi() {
  * @param {{ name: string, provider: string, model: string, apiKey?: string, baseUrl?: string }} data
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>}
  */
-export async function createAiConfigEntryApi(data) {
-    const response = await request('/api/ai/config/entries', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-    });
-    if (!response.ok) {
-        const err = await response.json();
-        return { ok: false, error: err.error || 'Failed to create AI config' };
-    }
-    return { ok: true, data: await response.json() };
+export function createAiConfigEntryApi(data) {
+    return attempt('Failed to create AI config', 'POST', '/api/ai/config/entries', data);
 }
 
 /**
@@ -682,17 +503,8 @@ export async function createAiConfigEntryApi(data) {
  * @param {{ name: string, provider: string, model: string, apiKey?: string, baseUrl?: string }} data
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>}
  */
-export async function updateAiConfigEntryApi(id, data) {
-    const response = await request(`/api/ai/config/entries/${encodeURIComponent(id)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-    });
-    if (!response.ok) {
-        const err = await response.json();
-        return { ok: false, error: err.error || 'Failed to update AI config' };
-    }
-    return { ok: true, data: await response.json() };
+export function updateAiConfigEntryApi(id, data) {
+    return attempt('Failed to update AI config', 'PUT', `/api/ai/config/entries/${encodeURIComponent(id)}`, data);
 }
 
 /**
@@ -700,15 +512,8 @@ export async function updateAiConfigEntryApi(id, data) {
  * @param {string} id
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>}
  */
-export async function deleteAiConfigEntryApi(id) {
-    const response = await request(`/api/ai/config/entries/${encodeURIComponent(id)}`, {
-        method: 'DELETE'
-    });
-    if (!response.ok) {
-        const err = await response.json();
-        return { ok: false, error: err.error || 'Failed to delete AI config' };
-    }
-    return { ok: true, data: await response.json() };
+export function deleteAiConfigEntryApi(id) {
+    return attempt('Failed to delete AI config', 'DELETE', `/api/ai/config/entries/${encodeURIComponent(id)}`);
 }
 
 /**
@@ -716,17 +521,8 @@ export async function deleteAiConfigEntryApi(id) {
  * @param {string} configId
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>}
  */
-export async function setActiveAiConfigApi(configId) {
-    const response = await request('/api/ai/config/active', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ configId })
-    });
-    if (!response.ok) {
-        const err = await response.json();
-        return { ok: false, error: err.error || 'Failed to set active AI config' };
-    }
-    return { ok: true, data: await response.json() };
+export function setActiveAiConfigApi(configId) {
+    return attempt('Failed to set active AI config', 'PUT', '/api/ai/config/active', { configId });
 }
 
 // ===========================================
@@ -738,21 +534,8 @@ export async function setActiveAiConfigApi(configId) {
  * @param {Array<{ role: string, content: string }>} messages - Full conversation history
  * @returns {Promise<{ok: boolean, data?: { narrative: string, tasks: Array<Object> }, error?: string}>}
  */
-export async function sendAiChatApi(messages, context = null, skillIds = [], mode = 'chat') {
-    const response = await request(`${apiBase}/ai/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages, context, skillIds, mode, timeZone: browserTimeZone() })
-    });
-
-    if (!response.ok) {
-        // .catch guards against non-JSON error bodies (e.g. an HTML 502
-        // page from a local provider proxy like LM Studio/Ollama)
-        const error = await response.json().catch(() => ({}));
-        return { ok: false, error: error.error || 'AI request failed' };
-    }
-
-    return { ok: true, data: await response.json() };
+export function sendAiChatApi(messages, context = null, skillIds = [], mode = 'chat') {
+    return attempt('AI request failed', 'POST', `${apiBase}/ai/chat`, { messages, context, skillIds, mode, timeZone: browserTimeZone() });
 }
 
 // ===========================================
@@ -763,29 +546,8 @@ export async function sendAiChatApi(messages, context = null, skillIds = [], mod
  * Fetches all staged tasks for the active profile.
  * @returns {Promise<Array<Object>>}
  */
-export async function fetchStagedTasksApi() {
-    const response = await fetch(`${apiBase}/ai/staged`);
-    return parseOrThrow(response);
-}
-
-/**
- * Creates a staged task manually.
- * @param {Object} data
- * @returns {Promise<{ok: boolean, data?: Object, error?: string}>}
- */
-export async function createStagedTaskApi(data) {
-    const response = await request(`${apiBase}/ai/staged`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-    });
-
-    if (!response.ok) {
-        const error = await response.json();
-        return { ok: false, error: error.error || 'Failed to create staged task' };
-    }
-
-    return { ok: true, data: await response.json() };
+export function fetchStagedTasksApi() {
+    return readPart('ai/staged');
 }
 
 /**
@@ -794,19 +556,8 @@ export async function createStagedTaskApi(data) {
  * @param {Object} data
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>}
  */
-export async function updateStagedTaskApi(id, data) {
-    const response = await request(`${apiBase}/ai/staged/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-    });
-
-    if (!response.ok) {
-        const error = await response.json();
-        return { ok: false, error: error.error || 'Failed to update staged task' };
-    }
-
-    return { ok: true, data: await response.json() };
+export function updateStagedTaskApi(id, data) {
+    return attempt('Failed to update staged task', 'PUT', `${apiBase}/ai/staged/${id}`, data);
 }
 
 /**
@@ -814,15 +565,8 @@ export async function updateStagedTaskApi(id, data) {
  * @param {string} id
  * @returns {Promise<{ok: boolean, error?: string}>}
  */
-export async function deleteStagedTaskApi(id) {
-    const response = await request(`${apiBase}/ai/staged/${id}`, { method: 'DELETE' });
-
-    if (!response.ok) {
-        const error = await response.json();
-        return { ok: false, error: error.error || 'Failed to delete staged task' };
-    }
-
-    return { ok: true };
+export function deleteStagedTaskApi(id) {
+    return attempt('Failed to delete staged task', 'DELETE', `${apiBase}/ai/staged/${id}`);
 }
 
 /**
@@ -831,18 +575,8 @@ export async function deleteStagedTaskApi(id) {
  * @param {string} id
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>}
  */
-export async function promoteToBacklogApi(id) {
-    const response = await request(`${apiBase}/ai/staged/${id}/promote/backlog`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' }
-    });
-
-    if (!response.ok) {
-        const error = await response.json();
-        return { ok: false, error: error.error || 'Failed to promote to backlog' };
-    }
-
-    return { ok: true, data: await response.json() };
+export function promoteToBacklogApi(id) {
+    return attempt('Failed to promote to backlog', 'POST', `${apiBase}/ai/staged/${id}/promote/backlog`);
 }
 
 /**
@@ -850,18 +584,8 @@ export async function promoteToBacklogApi(id) {
  * @param {string} id
  * @returns {Promise<{ok: boolean, data?: Object, error?: string}>}
  */
-export async function promoteToBoardApi(id) {
-    const response = await request(`${apiBase}/ai/staged/${id}/promote/board`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' }
-    });
-
-    if (!response.ok) {
-        const error = await response.json();
-        return { ok: false, error: error.error || 'Failed to promote to board' };
-    }
-
-    return { ok: true, data: await response.json() };
+export function promoteToBoardApi(id) {
+    return attempt('Failed to promote to board', 'POST', `${apiBase}/ai/staged/${id}/promote/board`);
 }
 
 /**
@@ -908,11 +632,8 @@ export async function uploadAttachmentApi(taskId, file) {
  * @param {string} attachmentId
  * @returns {Promise<Object>} Success response
  */
-export async function deleteAttachmentApi(taskId, attachmentId) {
-    const response = await fetch(`${apiBase}/tasks/${taskId}/attachments/${attachmentId}`, {
-        method: 'DELETE'
-    });
-    return parseOrThrow(response);
+export function deleteAttachmentApi(taskId, attachmentId) {
+    return call('DELETE', `${apiBase}/tasks/${taskId}/attachments/${attachmentId}`);
 }
 
 /**
@@ -922,25 +643,19 @@ export async function deleteAttachmentApi(taskId, attachmentId) {
  * @returns {Promise<{available: boolean, reason?: string, message?: string,
  *                    provider?: string, model?: string, name?: string}>}
  */
-export async function fetchAiAvailabilityApi() {
-    try {
-        const response = await fetch('/api/ai/availability');
-        if (!response.ok) throw new Error('unavailable');
-        return response.json();
-    } catch {
-        // The endpoint itself failing must not break the caller's UI —
-        // an unreachable server is just another flavour of "no AI".
-        return { available: false, reason: 'offline', message: 'Cannot reach the server.' };
-    }
+export function fetchAiAvailabilityApi() {
+    // Failing must not break the caller's UI — an unreachable server is just
+    // another flavour of "no AI".
+    return readPart('ai/availability')
+        .catch(() => ({ available: false, reason: 'offline', message: 'Cannot reach the server.' }));
 }
 
 /**
  * Fetches the persisted conversation for the active profile.
  * @returns {Promise<{messages: Array<{role: string, content: string, at: string}>}>}
  */
-export async function fetchAiConversationApi() {
-    const response = await fetch(`${apiBase}/ai/conversation`);
-    return parseOrThrow(response);
+export function fetchAiConversationApi() {
+    return readPart('ai/conversation');
 }
 
 /**
@@ -952,31 +667,24 @@ export async function fetchAiConversationApi() {
  *   writes to the active one, which another tab may have changed.
  * @returns {Promise<Object>}
  */
-export async function saveAiConversationApi(messages, skillIds, conversationId) {
-    const response = await fetch(`${apiBase}/ai/conversation`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages, skillIds, conversationId: conversationId || undefined })
-    });
-    return parseOrThrow(response);
+export function saveAiConversationApi(messages, skillIds, conversationId) {
+    return call('PUT', `${apiBase}/ai/conversation`, { messages, skillIds, conversationId: conversationId || undefined });
 }
 
 /**
  * Clears the persisted conversation.
  * @returns {Promise<Object>}
  */
-export async function clearAiConversationApi() {
-    const response = await fetch(`${apiBase}/ai/conversation`, { method: 'DELETE' });
-    return parseOrThrow(response);
+export function clearAiConversationApi() {
+    return call('DELETE', `${apiBase}/ai/conversation`);
 }
 
 /**
  * Lists saved conversations, newest first, without their transcripts.
  * @returns {Promise<{activeId: string, conversations: Array<Object>}>}
  */
-export async function fetchAiConversationsApi() {
-    const response = await fetch(`${apiBase}/ai/conversations`);
-    return parseOrThrow(response);
+export function fetchAiConversationsApi() {
+    return readPart('ai/conversations');
 }
 
 /**
@@ -985,13 +693,8 @@ export async function fetchAiConversationsApi() {
  * @param {Array<string>} [skillIds] - Skills for the new thread.
  * @returns {Promise<Object>} The now-active conversation.
  */
-export async function createAiConversationApi(skillIds, mode) {
-    const response = await fetch(`${apiBase}/ai/conversations`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...(skillIds ? { skillIds } : {}), ...(mode ? { mode } : {}) })
-    });
-    return parseOrThrow(response);
+export function createAiConversationApi(skillIds, mode) {
+    return call('POST', `${apiBase}/ai/conversations`, { ...(skillIds ? { skillIds } : {}), ...(mode ? { mode } : {}) });
 }
 
 /**
@@ -999,13 +702,8 @@ export async function createAiConversationApi(skillIds, mode) {
  * @param {string} id
  * @returns {Promise<Object>} The conversation, transcript included.
  */
-export async function activateAiConversationApi(id) {
-    const response = await fetch(`${apiBase}/ai/conversations/${id}/activate`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({})
-    });
-    return parseOrThrow(response);
+export function activateAiConversationApi(id) {
+    return call('PUT', `${apiBase}/ai/conversations/${id}/activate`, {});
 }
 
 /**
@@ -1014,13 +712,8 @@ export async function activateAiConversationApi(id) {
  * @param {string} title
  * @returns {Promise<Object>}
  */
-export async function renameAiConversationApi(id, title) {
-    const response = await fetch(`${apiBase}/ai/conversations/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title })
-    });
-    return parseOrThrow(response);
+export function renameAiConversationApi(id, title) {
+    return call('PUT', `${apiBase}/ai/conversations/${id}`, { title });
 }
 
 /**
@@ -1028,9 +721,8 @@ export async function renameAiConversationApi(id, title) {
  * @param {string} id
  * @returns {Promise<{ok: boolean, activeId: string}>}
  */
-export async function deleteAiConversationApi(id) {
-    const response = await fetch(`${apiBase}/ai/conversations/${id}`, { method: 'DELETE' });
-    return parseOrThrow(response);
+export function deleteAiConversationApi(id) {
+    return call('DELETE', `${apiBase}/ai/conversations/${id}`);
 }
 
 /**
@@ -1039,9 +731,8 @@ export async function deleteAiConversationApi(id) {
  * @returns {Promise<{prefixes: Array, names: Array, epicsMissingContext: Array,
  *                    totals: Object, hasGaps: boolean}>}
  */
-export async function fetchInterviewDigestApi() {
-    const response = await fetch(`${apiBase}/ai/interview/digest`);
-    return parseOrThrow(response);
+export function fetchInterviewDigestApi() {
+    return call('GET', `${apiBase}/ai/interview/digest`);
 }
 
 /**
@@ -1063,22 +754,16 @@ export async function fetchMemoryMarkdownApi() {
  * Fetches all defined skills.
  * @returns {Promise<Array<Object>>}
  */
-export async function fetchAiSkillsApi() {
-    const response = await fetch(`${apiBase}/ai/skills`);
-    return parseOrThrow(response);
+export function fetchAiSkillsApi() {
+    return readPart('ai/skills');
 }
 
 /**
  * @param {{name: string, instructions: string, alwaysOn: boolean}} data
  * @returns {Promise<Object>}
  */
-export async function createAiSkillApi(data) {
-    const response = await fetch(`${apiBase}/ai/skills`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-    });
-    return parseOrThrow(response);
+export function createAiSkillApi(data) {
+    return call('POST', `${apiBase}/ai/skills`, data);
 }
 
 /**
@@ -1086,22 +771,16 @@ export async function createAiSkillApi(data) {
  * @param {Object} data - Any subset of name, instructions, alwaysOn.
  * @returns {Promise<Object>}
  */
-export async function updateAiSkillApi(id, data) {
-    const response = await fetch(`${apiBase}/ai/skills/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-    });
-    return parseOrThrow(response);
+export function updateAiSkillApi(id, data) {
+    return call('PUT', `${apiBase}/ai/skills/${id}`, data);
 }
 
 /**
  * @param {string} id
  * @returns {Promise<Object>}
  */
-export async function deleteAiSkillApi(id) {
-    const response = await fetch(`${apiBase}/ai/skills/${id}`, { method: 'DELETE' });
-    return parseOrThrow(response);
+export function deleteAiSkillApi(id) {
+    return call('DELETE', `${apiBase}/ai/skills/${id}`);
 }
 
 /**
@@ -1111,13 +790,8 @@ export async function deleteAiSkillApi(id) {
  * @param {string} text - The raw captured line
  * @returns {Promise<Object>} The created task
  */
-export async function captureTaskApi(text) {
-    const response = await fetch(`${apiBase}/capture`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text })
-    });
-    return parseOrThrow(response);
+export function captureTaskApi(text) {
+    return call('POST', `${apiBase}/capture`, { text });
 }
 
 /**
@@ -1129,22 +803,16 @@ export async function captureTaskApi(text) {
  * @param {string} taskId
  * @returns {Promise<{classified: boolean, reason?: string, task: Object}>}
  */
-export async function classifyTaskApi(taskId) {
-    const response = await fetch(`${apiBase}/tasks/${taskId}/classify`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ timeZone: browserTimeZone() })
-    });
-    return parseOrThrow(response);
+export function classifyTaskApi(taskId) {
+    return call('POST', `${apiBase}/tasks/${taskId}/classify`, { timeZone: browserTimeZone() });
 }
 
 /**
  * Fetches the pending AI proposals for the active profile.
  * @returns {Promise<Array<Object>>}
  */
-export async function fetchProposalsApi() {
-    const response = await fetch(`${apiBase}/ai/proposals`);
-    return parseOrThrow(response);
+export function fetchProposalsApi() {
+    return readPart('ai/proposals');
 }
 
 /**
@@ -1157,12 +825,8 @@ export async function fetchProposalsApi() {
  * @returns {Promise<{ok: boolean, data?: Object, error?: string, stale?: boolean}>}
  */
 export async function applyProposalApi(proposalId) {
-    const response = await request(`${apiBase}/ai/proposals/${proposalId}/apply`, { method: 'POST' });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) {
-        return { ok: false, error: body.error || 'Failed to apply', stale: response.status === 409 };
-    }
-    return { ok: true, data: body };
+    const result = await attempt('Failed to apply', 'POST', `${apiBase}/ai/proposals/${proposalId}/apply`);
+    return result.ok ? result : { ...result, stale: result.status === 409 };
 }
 
 /**
@@ -1170,9 +834,8 @@ export async function applyProposalApi(proposalId) {
  * aborting the batch.
  * @returns {Promise<{applied: number, failed: Array<{id: string, reason: string}>}>}
  */
-export async function applyAllProposalsApi() {
-    const response = await fetch(`${apiBase}/ai/proposals/apply-all`, { method: 'POST' });
-    return parseOrThrow(response);
+export function applyAllProposalsApi() {
+    return call('POST', `${apiBase}/ai/proposals/apply-all`);
 }
 
 /**
@@ -1180,18 +843,16 @@ export async function applyAllProposalsApi() {
  * @param {string} proposalId
  * @returns {Promise<Object>}
  */
-export async function rejectProposalApi(proposalId) {
-    const response = await fetch(`${apiBase}/ai/proposals/${proposalId}`, { method: 'DELETE' });
-    return parseOrThrow(response);
+export function rejectProposalApi(proposalId) {
+    return call('DELETE', `${apiBase}/ai/proposals/${proposalId}`);
 }
 
 /**
  * Rejects every pending proposal.
  * @returns {Promise<Object>}
  */
-export async function rejectAllProposalsApi() {
-    const response = await fetch(`${apiBase}/ai/proposals`, { method: 'DELETE' });
-    return parseOrThrow(response);
+export function rejectAllProposalsApi() {
+    return call('DELETE', `${apiBase}/ai/proposals`);
 }
 
 /**
@@ -1199,9 +860,8 @@ export async function rejectAllProposalsApi() {
  * has proposed and is awaiting review.
  * @returns {Promise<Array<Object>>}
  */
-export async function fetchMemoriesApi() {
-    const response = await fetch(`${apiBase}/ai/memory`);
-    return parseOrThrow(response);
+export function fetchMemoriesApi() {
+    return call('GET', `${apiBase}/ai/memory`);
 }
 
 /**
@@ -1209,13 +869,8 @@ export async function fetchMemoriesApi() {
  * @param {string} text
  * @returns {Promise<Object>}
  */
-export async function createMemoryApi(text, category = 'other') {
-    const response = await fetch(`${apiBase}/ai/memory`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, category })
-    });
-    return parseOrThrow(response);
+export function createMemoryApi(text, category = 'other') {
+    return call('POST', `${apiBase}/ai/memory`, { text, category });
 }
 
 /**
@@ -1225,13 +880,8 @@ export async function createMemoryApi(text, category = 'other') {
  * @param {{text?: string, approved?: boolean}} data
  * @returns {Promise<Object>}
  */
-export async function updateMemoryApi(id, data) {
-    const response = await fetch(`${apiBase}/ai/memory/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-    });
-    return parseOrThrow(response);
+export function updateMemoryApi(id, data) {
+    return call('PUT', `${apiBase}/ai/memory/${id}`, data);
 }
 
 /**
@@ -1239,9 +889,8 @@ export async function updateMemoryApi(id, data) {
  * @param {string} id
  * @returns {Promise<Object>}
  */
-export async function deleteMemoryApi(id) {
-    const response = await fetch(`${apiBase}/ai/memory/${id}`, { method: 'DELETE' });
-    return parseOrThrow(response);
+export function deleteMemoryApi(id) {
+    return call('DELETE', `${apiBase}/ai/memory/${id}`);
 }
 
 /**
@@ -1336,11 +985,6 @@ export async function sendAiChatStreamApi(messages, onDelta, context = null, ski
  * @param {string} reportId
  * @returns {Promise<{summarised: boolean, reason?: string, report: Object}>}
  */
-export async function summariseReportApi(reportId) {
-    const response = await fetch(`${apiBase}/reports/${reportId}/summarise`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ timeZone: browserTimeZone() })
-    });
-    return parseOrThrow(response);
+export function summariseReportApi(reportId) {
+    return call('POST', `${apiBase}/reports/${reportId}/summarise`, { timeZone: browserTimeZone() });
 }

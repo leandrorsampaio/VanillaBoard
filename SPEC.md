@@ -1,6 +1,6 @@
 # SPEC — Project Specification
 
-**Version:** 2.71.0
+**Version:** 2.72.0
 **Last Updated:** 2026-11-12
 
 ---
@@ -253,6 +253,8 @@ The name "Profiles" is refused with 400, since `/api/profiles` is taken. A renam
 
 ### Profile-Scoped (`:profile` = alias)
 ```
+GET    /api/:profile/read?parts=a,b      - Several parts in one answer: { parts: { a, b }, failed: [names] }.
+                                           See Reading several parts. 400 for an unknown part
 GET    /api/:profile/tasks               - Get all active tasks
 POST   /api/:profile/tasks               - Create task (body: { title, description, priority, category })
 PUT    /api/:profile/tasks/:id           - Update task (body: changed fields, plus base: { field: value
@@ -279,7 +281,7 @@ GET    /api/:profile/export              - Full profile data export: one JSON bu
                                            ({ formatVersion, exportedAt, profile, tasks,
                                            archivedTasks, epics, categories, notes, reports,
                                            stagedTasks }) with a download Content-Disposition
-GET    /api/:profile/reports             - Get all reports
+GET    /api/:profile/reports             - Get all reports; `?view=list` gives only id, title, generatedDate, dateRange
 GET    /api/:profile/reports/:id         - Get report by ID
 PUT    /api/:profile/reports/:id         - Update report title (body: { title })
 DELETE /api/:profile/reports/:id         - Delete report
@@ -546,7 +548,7 @@ Staged tasks live in `data/{alias}/ai-staged-tasks.json`. They are **not** real 
 }
 ```
 
-Each task in report content: `{ id, title, description, category, categoryName, epicId, epicName, points }`.
+Each task in a report: `{ id, title, category, categoryName, epicId?, epicName?, points?, description? }`; empty fields are left out. Only `completed`, `advanced` and `created` carry `description`: that is the record of the work. `content.columns` and `attention` name the rest of the board by title, because every report lists all of it (1,000 tasks, 53 weekly reports: 57 MB with descriptions, 19.5 MB without). `renderReportView` shows a description from the activity, and `summarise` gives the model those of `attention` from the board as it is now. Reports made before 2.72 have descriptions everywhere and keep them.
 `renderReportView` detects which format is present (`content.columns` array vs legacy keys) and renders accordingly.
 
 ---
@@ -554,6 +556,12 @@ Each task in report content: `{ id, title, description, category, categoryName, 
 ## Non-obvious Behaviors
 
 These are behaviors not evident from reading the code. Know these before making changes.
+
+### Reading several parts
+- `PROFILE_PARTS` in `server.js` names what can be read from a profile; each name is also its own GET address (`tasks`, `ai/skills`, …). `GET /:profile/read` answers several, plus `profiles` and `ai/availability` from `SHARED_PARTS`. A part that cannot be read is listed in `failed` and the others still arrive.
+- In the browser nobody calls it directly: `readPart()` in `api.js` collects what is asked for in the same moment (a `Promise.all`, or `init()` in `app.js`) and sends one request. Ask for things together, before the first `await`, or they go out separately. The board page makes 2 requests (this and the notes box, which loads itself) instead of 10.
+- An MCP tool reads its profile the same way: `loadBoard(ctx, profile, 'tasks')`.
+- `api.js` has two ways to send: `call()` throws (the caller has a catch), `attempt()` returns `{ ok, data }` or `{ ok, error }` and never throws.
 
 ### Tasks & Board
 - **Positions are server-managed:** on every move or reorder, the server recalculates positions for all tasks in the affected column. Frontend sorts by `position` field on render.
@@ -768,7 +776,7 @@ An AI app starts `node mcp.js` and speaks MCP over stdin and stdout: one JSON me
 - **A limit, not a lock.** It governs what `mcp.js` does. An AI app that can also run commands on this computer could call the API or read the data folder directly.
 - **Risky calls** (delete, archive a column, replace the notes, restore a copy) make a safety copy first and are refused when that fails. Adding to the notes needs none: it sends `base`, and reads and tries again once if someone typed in between.
 - **Never offered:** AI providers and keys, whole backups, the access level.
-- `get_report` leaves out the copy of the board a report holds, and shortens its activity lists to id, title and epic; `full: true` gives everything.
+- `get_report` leaves out the list of the board a report holds, and shortens its activity lists to id, title and epic; `full: true` gives everything.
 - Items are named by id or exact name; an ambiguous name is an error, and so is one item's name that is another's id. Dates are `YYYY-MM-DD`; a deadline is stored as 23:59 local, a snooze as 08:00. Overdue follows the dashboard, so the backlog and finished tasks (in a `hasArchive` column) never count.
 
 ### Configuration Page

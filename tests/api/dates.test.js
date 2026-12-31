@@ -193,4 +193,15 @@ describe('dates on a server in another time zone', () => {
         const titles = await completed();
         assert.ok(!titles.includes('Never answered') && !titles.includes('Dropped'), titles.join());
     });
+
+    it('gives the summary the description of a task that needs attention', async () => {
+        await board('POST', '/tasks', { title: 'Overdue one', description: 'ring the plumber', deadline: '2020-01-01T10:00:00.000Z' });
+        const report = await board('POST', '/reports/generate', {});
+        const listed = report.activity.attention.find(t => t.title === 'Overdue one');
+        assert.ok(listed && !('description' in listed), 'the report itself does not repeat it');
+        toolCalls = () => [['write_report_summary', { tldr: 'Fine.', silos: [], attention: [] }]];
+        await board('POST', `/reports/${report.id}/summarise`, {});
+        const candidates = asked.slice(asked.indexOf('candidates for attention'));
+        assert.match(candidates, /Overdue one — ring the plumber/);
+    });
 });

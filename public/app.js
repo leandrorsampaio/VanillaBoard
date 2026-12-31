@@ -39,7 +39,7 @@ import {
     columns,
     setColumns
 } from './js/state.js';
-import { fetchTasksApi, moveTaskApi, archiveTasksApi, fetchEpicsApi, fetchCategoriesApi, fetchProfilesApi, setApiBase, fetchColumnsApi, uploadAttachmentApi, captureTaskApi, classifyTaskApi, deleteTaskApi, fetchProposalsApi, applyProposalApi, applyAllProposalsApi, rejectProposalApi, rejectAllProposalsApi } from './js/api.js';
+import { fetchTasksApi, moveTaskApi, archiveTasksApi, fetchEpicsApi, fetchCategoriesApi, fetchProfilesApi, fetchProfilesWithPageApi, setApiBase, fetchColumnsApi, uploadAttachmentApi, captureTaskApi, classifyTaskApi, deleteTaskApi, fetchProposalsApi, applyProposalApi, applyAllProposalsApi, rejectProposalApi, rejectAllProposalsApi } from './js/api.js';
 // Column-delete confirmation is fully handled inside config-page.js — no
 // separate import needed since the v2.38.3 dead-modal cleanup.
 import {
@@ -884,11 +884,12 @@ import {
      *
      * Called after the board renders, never before: a proposal is not
      * something the user asked to wait for, and the board must not depend on
-     * this request succeeding.
+     * reading them succeeding.
+     * @param {Promise<Array<Object>>} [proposals] - Already asked for, when the page starts
      */
-    async function loadProposals() {
+    async function loadProposals(proposals = fetchProposalsApi()) {
         try {
-            pendingProposals = await fetchProposalsApi();
+            pendingProposals = await proposals;
         } catch {
             pendingProposals = [];   // the board is unaffected either way
         }
@@ -1487,9 +1488,8 @@ import {
         });
 
         // Pending AI proposals: wired here (board only — preview is a board
-        // mode), and loaded after the board has painted.
+        // mode). init() loads them after the board has painted.
         initProposalControls();
-        loadProposals();
 
         // Keyboard shortcuts — board page gets the full set (quick-add,
         // card focus navigation, Cmd/Ctrl+arrow card moves)
@@ -1549,16 +1549,23 @@ import {
             handleCapture(e.detail.text);
         });
 
-        /** @type {Object|null} Active profile, hoisted out of the try block so
-         * the board-data loading below can read its columns array */
-        let boardProfile = null;
+        // Everything the page needs is asked for here, at once, so that it goes
+        // out as one request (see readPart in api.js). Nothing AI-shaped may
+        // hold up the page, so those answers are not awaited. See the
+        // degradation contract in AI_ASSISTANT.md.
+        const { alias, page } = parsePath();
+        setApiBase(alias);
+        const profilesAnswer = fetchProfilesWithPageApi();
+        const boardAnswer = page !== 'board' ? null
+            : Promise.allSettled([fetchCategoriesApi(), fetchEpicsApi(), fetchTasksApi()]);
+        const proposalsAnswer = page !== 'board' ? null : fetchProposalsApi().catch(() => []);
+        assistantChat.init();
 
-        // Fetch profiles and determine active profile from URL
+        // Determine the active profile from the URL
         try {
-            const fetchedProfiles = await fetchProfilesApi();
+            // No such profile: the plain list says where to go instead
+            const fetchedProfiles = await profilesAnswer.catch(() => fetchProfilesApi());
             setProfiles(fetchedProfiles);
-
-            const { alias, page } = parsePath();
             const matchedProfile = fetchedProfiles.find(p => p.alias === alias);
 
             if (!matchedProfile) {
@@ -1570,14 +1577,6 @@ import {
             }
 
             setActiveProfile(matchedProfile);
-            boardProfile = matchedProfile;
-            setApiBase(matchedProfile.alias);
-
-            // The assistant's endpoints are profile-scoped, so its transcript
-            // can only be loaded once the API base points at a real profile.
-            // Deliberately not awaited: the page must never wait on anything
-            // AI-shaped. See the degradation contract in AI_ASSISTANT.md.
-            assistantChat.init();
             document.body.classList.add('profile-' + matchedProfile.alias);
             elements.profileSelector.setProfiles(fetchedProfiles);
             elements.profileSelector.setActiveProfile(matchedProfile);
@@ -1647,29 +1646,11 @@ import {
         initBoardToolbar();
         initBoardEventListeners();
 
-        // Columns ship with the profile payload (GET /api/profiles includes
-        // each profile's columns array) — no separate request needed. Legacy
-        // profiles without a columns field fall back to the columns endpoint,
-        // which runs the server-side migration.
-        try {
-            let boardColumns = boardProfile?.columns;
-            if (!boardColumns || !boardColumns.length) {
-                boardColumns = await fetchColumnsApi();
-            }
-            setColumns(boardColumns);
-            initKanban(columns);
-        } catch (error) {
-            console.error('Error loading columns:', error);
-            elements.toaster.error('Failed to load board columns');
-        }
+        // Columns come with the profile.
+        setColumns(activeProfile.columns);
+        initKanban(columns);
 
-        // Fetch the remaining board data in parallel — independent requests;
-        // awaiting them sequentially tripled cold-start latency.
-        const [categoriesResult, epicsResult, tasksResult] = await Promise.allSettled([
-            fetchCategoriesApi(),
-            fetchEpicsApi(),
-            fetchTasksApi()
-        ]);
+        const [categoriesResult, epicsResult, tasksResult] = await boardAnswer;
         if (categoriesResult.status === 'fulfilled') setCategories(categoriesResult.value);
         else console.error('Error fetching categories:', categoriesResult.reason);
         if (epicsResult.status === 'fulfilled') setEpics(epicsResult.value);
@@ -1687,6 +1668,7 @@ import {
         // Render category filters now that dynamic categories are loaded
         renderCategoryFilters(elements.categoryFilter);
         renderAllColumns();
+        loadProposals(proposalsAnswer);
         onReturn(refreshBoard);
 
         // Suggestions are facts about the board, so they can only be computed

@@ -3,7 +3,7 @@
  */
 
 import {
-    fetchReportsApi, generateReportApi, deleteReportApi, summariseReportApi
+    fetchReportsApi, fetchReportApi, generateReportApi, deleteReportApi, summariseReportApi
 } from './api.js';
 import { renderReportView, openConfirmDialog } from './modals.js';
 
@@ -88,7 +88,10 @@ export async function initReportsPage(pageViewEl, { elements }) {
 
     renderRows();
 
-    /** @type {string|null} The report currently open in the viewer. */
+    /** @type {Object|null} The report open in the viewer, in full. The list holds only titles and dates. */
+    let openReport = null;
+
+    /** @type {string|null} The report clicked last: a slow answer for another one is dropped. */
     let openReportId = null;
 
     /**
@@ -118,11 +121,19 @@ export async function initReportsPage(pageViewEl, { elements }) {
     }
 
     // View report — open modal with report content
-    pageViewEl.addEventListener('view-report', (e) => {
+    pageViewEl.addEventListener('view-report', async (e) => {
         const { reportId } = e.detail;
-        const report = reports.find(r => r.id === reportId);
-        if (!report) return;
         openReportId = reportId;
+        let report;
+        try {
+            report = await fetchReportApi(reportId);
+        } catch (err) {
+            console.error('Open report error:', err);
+            if (toaster) toaster.error(err.status === 404 ? 'This report was deleted' : 'Failed to open the report');
+            return;
+        }
+        if (openReportId !== reportId) return;
+        openReport = report;
         renderReportView(report, elements);
         // Attach back button → close modal (renderReportView no longer
         // attaches its own handler; v2.38.3 deleted the dead modal-list path)
@@ -166,13 +177,13 @@ export async function initReportsPage(pageViewEl, { elements }) {
     async function summariseReport(reportId, { silent = false } = {}) {
         try {
             const result = await summariseReportApi(reportId);
-            const index = reports.findIndex(r => r.id === reportId);
-            if (index !== -1 && result.report) reports[index] = result.report;
-
             if (result.summarised) {
                 if (toaster && !silent) toaster.success('Summary ready');
                 // If the report is open, repaint it with the summary in place.
-                if (openReportId === reportId) renderReportView(reports[index], elements);
+                if (openReport?.id === reportId) {
+                    openReport = result.report;
+                    renderReportView(openReport, elements);
+                }
             } else if (toaster && !silent) {
                 toaster.warning(result.reason || 'Could not summarise this report');
             }
@@ -188,13 +199,13 @@ export async function initReportsPage(pageViewEl, { elements }) {
             const btn = e.target.closest('.js-resummariseBtn');
             btn.disabled = true;
             btn.textContent = 'Summarising…';
-            summariseReport(openReportId).finally(() => {
+            summariseReport(openReport.id).finally(() => {
                 btn.disabled = false;
                 btn.textContent = 'Regenerate summary';
             });
         }
         if (e.target.closest('.js-copyBulletsBtn')) {
-            copySummaryAsBullets(reports.find(r => r.id === openReportId));
+            copySummaryAsBullets(openReport);
         }
     });
 
