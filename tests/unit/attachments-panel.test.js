@@ -139,4 +139,98 @@ describe('uploading while another task is opened', () => {
         await answer(false);
         assert.deepStrictEqual(names(task.attachments), ['x', 'a.txt']);
     });
+
+    it('does not draw another task again: its file picker may be open', async () => {
+        open({ id: 'first', attachments: [] });
+        pick(file('a.txt'));
+        await settle();
+        open({ id: 'second', attachments: [] });
+        els.attachments.innerHTML = 'untouched';
+        await answer();
+        assert.strictEqual(els.attachments.innerHTML, 'untouched');
+    });
+});
+
+describe('files queued on a new task', () => {
+    it('are shown when the task is opened during the upload', async () => {
+        const task = { id: 'new', attachments: [] };
+        const sent = panel.flushPendingAttachments('new', [file('a.txt'), file('b.txt'), file('c.txt')], els, {
+            onChange: (list) => { task.attachments = list; }
+        });
+        await answer();
+        assert.deepStrictEqual(names(task.attachments), ['a.txt']);
+        open(task);
+        assert.match(els.attachments.innerHTML, /a\.txt/);
+        assert.match(els.attachments.innerHTML, /Uploading 2 files/);
+        await answer(false);
+        await answer();
+        await sent;
+        assert.match(els.attachments.innerHTML, /c\.txt/);
+        assert.doesNotMatch(els.attachments.innerHTML, /Uploading/);
+        assert.deepStrictEqual(names(task.attachments), ['a.txt', 'c.txt']);
+        assert.deepStrictEqual(toasts, ['1 file could not be attached']);
+    });
+});
+
+describe('reopening a task while a file is being removed', () => {
+    const withTwo = () => ({ id: 'two', attachments: ['x', 'y'].map(id => ({ id, name: id, mime: 'text/plain', size: 1 })) });
+
+    it('does not show the file again', async () => {
+        const task = withTwo();
+        open(task);
+        remove('x');
+        await settle();
+        panel.closeAttachments();
+        open(task);
+        assert.strictEqual(els.attachmentCount.textContent, '1');
+        await answer();
+        assert.strictEqual(els.attachmentCount.textContent, '1');
+        assert.deepStrictEqual(names(task.attachments), ['y']);
+    });
+
+    it('brings it back when the server refuses', async () => {
+        const task = withTwo();
+        open(task);
+        remove('x');
+        await settle();
+        panel.closeAttachments();
+        open(task);
+        await answer(false);
+        assert.strictEqual(els.attachmentCount.textContent, '2');
+        assert.deepStrictEqual(names(task.attachments), ['x', 'y']);
+    });
+});
+
+describe('files dropped on a card', () => {
+    const drop = (task, ...files) => panel.uploadToTask(task.id, task.attachments, files, {
+        onChange: (list) => { task.attachments = list; },
+        onFail: (dropped, error) => toasts.push(error.message)
+    });
+
+    it('join the dialog when the task is opened during the upload', async () => {
+        const task = { id: 'card', attachments: [] };
+        drop(task, file('a.txt'), file('b.txt'));
+        await answer();
+        open(task);
+        pick(file('c.txt'));
+        await settle();
+        panel.closeAttachments();
+        await answer();
+        await answer();
+        assert.deepStrictEqual(names(task.attachments).sort(), ['a.txt', 'b.txt', 'c.txt']);
+    });
+
+    it('are kept when an upload from the closed dialog finishes later', async () => {
+        const task = { id: 'card', attachments: [] };
+        open(task);
+        pick(file('big.txt'));
+        await settle();
+        panel.closeAttachments();
+        drop(task, file('d.txt'));
+        requests.waiting.reverse();
+        await answer();
+        assert.deepStrictEqual(names(task.attachments), ['d.txt']);
+        await answer();
+        assert.deepStrictEqual(names(task.attachments), ['d.txt', 'big.txt']);
+    });
 });

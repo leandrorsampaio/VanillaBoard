@@ -2382,6 +2382,7 @@ app.post('/api/:profile/tasks/:id/classify', resolveProfile, aiLimiter, async (r
                 }
                 task.status = toolInput.columnId;
                 task.position = 0;
+                if (!task.log) task.log = [];
                 task.log.push({
                     date: new Date().toISOString(),
                     action: `Filed into '${to.name}'${from ? ` from '${from.name}'` : ''}`

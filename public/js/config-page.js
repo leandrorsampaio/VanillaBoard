@@ -1154,6 +1154,16 @@ export async function initConfigPage(pageViewEl, { elements }) {
     catch { checklistItems = [...DEFAULT_CHECKLIST_ITEMS]; }
     checklistItems = withChecklistIds(checklistItems);
 
+    /** What is typed in the rows, saved or not. Read before the rows are drawn again. */
+    const readChecklistRows = () => checklistItems.map((item, i) => {
+        const row = checklistItemsEl.children[i];
+        return {
+            id: item.id,
+            text: row.querySelector('.checklistEditor__textInput').value.trim(),
+            url: row.querySelector('.checklistEditor__urlInput').value.trim()
+        };
+    });
+
     function renderChecklist() {
         checklistItemsEl.innerHTML = checklistItems.map((item, i) => `
             <div class="checklistEditor__row" data-index="${i}">
@@ -1165,6 +1175,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
 
         checklistItemsEl.querySelectorAll('.checklistEditor__removeBtn').forEach(btn => {
             btn.addEventListener('click', () => {
+                checklistItems = readChecklistRows();
                 checklistItems.splice(parseInt(btn.dataset.index), 1);
                 renderChecklist();
             });
@@ -1172,6 +1183,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
     }
 
     checklistAddBtn.addEventListener('click', () => {
+        checklistItems = readChecklistRows();
         checklistItems.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), text: '', url: '' });
         renderChecklist();
         const inputs = checklistItemsEl.querySelectorAll('.checklistEditor__textInput');
@@ -1179,14 +1191,8 @@ export async function initConfigPage(pageViewEl, { elements }) {
     });
 
     checklistSaveBtn.addEventListener('click', () => {
-        const items = [];
-        checklistItemsEl.querySelectorAll('.checklistEditor__row').forEach(row => {
-            const text = row.querySelector('.checklistEditor__textInput').value.trim();
-            const url  = row.querySelector('.checklistEditor__urlInput').value.trim();
-            if (text) items.push({ id: checklistItems[row.dataset.index].id, text, url });
-        });
-        localStorage.setItem(`${alias}:checklistConfig`, JSON.stringify(items));
-        checklistItems = items;
+        checklistItems = readChecklistRows().filter(item => item.text);
+        localStorage.setItem(`${alias}:checklistConfig`, JSON.stringify(checklistItems));
         renderChecklist();
         const checklistComponent = document.querySelector('daily-checklist');
         if (checklistComponent) { checklistComponent.loadRecurrentTasks(); checklistComponent.render(); }

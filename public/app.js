@@ -11,7 +11,7 @@
 import { DEFAULT_CATEGORY_ID, DEFAULT_DEADLINE_URGENT_HOURS, DEFAULT_DEADLINE_WARNING_HOURS, SNOOZE_CHECK_INTERVAL_MS, MAX_ATTACHMENTS_PER_TASK, MAX_ATTACHMENT_SIZE } from './js/constants.js';
 import { parsePath } from './js/router.js';
 import { initShortcuts } from './js/shortcuts.js';
-import { initAttachments, disableAttachments, canAttach } from './js/attachments.js';
+import { initAttachments, disableAttachments, canAttach, uploadToTask } from './js/attachments.js';
 import { buildPreviewPlan, countPreviewedChanges } from './js/board-preview.js';
 import { buildSuggestions } from './js/assistant-suggestions.js';
 import * as assistantChat from './js/assistant-chat.js';
@@ -39,7 +39,7 @@ import {
     columns,
     setColumns
 } from './js/state.js';
-import { fetchTasksApi, moveTaskApi, archiveTasksApi, fetchEpicsApi, fetchCategoriesApi, fetchProfilesApi, fetchProfilesWithPageApi, fetchFeaturesApi, setApiBase, fetchColumnsApi, uploadAttachmentApi, captureTaskApi, classifyTaskApi, deleteTaskApi, fetchProposalsApi, applyProposalApi, applyAllProposalsApi, rejectProposalApi, rejectAllProposalsApi } from './js/api.js';
+import { fetchTasksApi, moveTaskApi, archiveTasksApi, fetchEpicsApi, fetchCategoriesApi, fetchProfilesApi, fetchProfilesWithPageApi, fetchFeaturesApi, setApiBase, fetchColumnsApi, captureTaskApi, classifyTaskApi, deleteTaskApi, fetchProposalsApi, applyProposalApi, applyAllProposalsApi, rejectProposalApi, rejectAllProposalsApi } from './js/api.js';
 // Column-delete confirmation is fully handled inside config-page.js — no
 // separate import needed since the v2.38.3 dead-modal cleanup.
 import {
@@ -751,8 +751,7 @@ import {
      *
      * Not optimistic: unlike a title edit there is nothing meaningful to show
      * until the bytes are actually stored, so the badge updates when each
-     * upload lands. The task object in state is patched in place and only the
-     * affected column re-renders.
+     * upload lands. Only the affected column re-renders.
      *
      * @param {string} taskId - Card the files were dropped on
      * @param {Array<File>} files
@@ -776,19 +775,19 @@ import {
         accepted = accepted.filter(f => f.size <= MAX_ATTACHMENT_SIZE);
         if (accepted.length === 0) return;
 
-        let attached = 0;
-        for (const file of accepted) {
-            try {
-                const attachment = await uploadAttachmentApi(taskId, file);
-                task.attachments = [...(task.attachments || []), attachment];
-                attached += 1;
-            } catch (error) {
+        let attached = accepted.length;
+        await uploadToTask(taskId, existing, accepted, {
+            onChange: (attachments) => updateTaskInState(taskId, { attachments }),
+            onFail: (file, error) => {
+                attached -= 1;
                 elements.toaster.error(error.message || `Failed to attach "${file.name}"`);
             }
-        }
+        });
 
         if (attached > 0) {
-            renderColumn(task.status);
+            // It may have been moved or deleted meanwhile
+            const { status } = findTask(taskId) || {};
+            if (status) renderColumn(status);
             applyAllFilters();
             elements.toaster.success(`${attached} file${attached === 1 ? '' : 's'} attached`);
         }

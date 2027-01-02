@@ -22,13 +22,13 @@ import { attachmentUrl, uploadAttachmentApi, deleteAttachmentApi } from './api.j
 /**
  * Current panel context. Null when no task modal is open.
  * @type {{taskId: string|null, attachments: Array, pending: Array,
- *         onChange: Function|null, uploading: number}|null}
+ *         onChange: Function|null, uploading: number, removing: number}|null}
  */
 let ctx = null;
 
-/** Contexts with files still on their way, by task id. An upload goes on after
- * its dialog closes, and a dialog opened again on that task joins it. */
-const uploads = new Map();
+/** Contexts with an upload or a removal still on its way, by task id. Both go on
+ * after the dialog closes, and a dialog opened on that task joins them. */
+const busy = new Map();
 
 /** The context of the dialog closed last, for `restorePendingFiles()`. */
 let lastCtx = null;
@@ -177,16 +177,21 @@ export function canAttach() {
  */
 export function openAttachmentsFor(taskId, attachments = [], { onChange = null } = {}) {
     releasePreviewUrls();
-    const running = uploads.get(taskId);
-    ctx = running ? Object.assign(running, { onChange }) : {
+    const running = busy.get(taskId);
+    ctx = running ? Object.assign(running, { onChange }) : createContext(taskId, attachments, onChange);
+    selectTab('description');
+    render();
+}
+
+function createContext(taskId, attachments, onChange) {
+    return {
         taskId,
         attachments: Array.isArray(attachments) ? [...attachments] : [],
         pending: [],
         onChange,
-        uploading: 0
+        uploading: 0,
+        removing: 0
     };
-    selectTab('description');
-    render();
 }
 
 /**
@@ -212,24 +217,33 @@ export function closeAttachments() {
  * @param {string} taskId - The freshly created task's id
  * @param {Array<File>} files - Queued files (from `takePendingFiles()`)
  * @param {Object} elements - DOM element references, for the toaster
- * @returns {Promise<Array>} The attachment records that uploaded successfully
+ * @param {{onChange?: Function}} [opts] - onChange(attachments) after every file
  */
-export async function flushPendingAttachments(taskId, files, elements) {
-    if (!taskId || !files || files.length === 0) return [];
+export async function flushPendingAttachments(taskId, files, elements, { onChange = null } = {}) {
+    if (!taskId || !files || files.length === 0) return;
 
-    const uploaded = [];
     let failed = 0;
-    for (const file of files) {
-        try {
-            uploaded.push(await uploadAttachmentApi(taskId, file));
-        } catch {
-            failed += 1;
-        }
-    }
+    await uploadToTask(taskId, [], files, { onChange, onFail: () => { failed += 1; } });
     if (failed > 0) {
         elements?.toaster?.error(`${failed} file${failed === 1 ? '' : 's'} could not be attached`);
     }
-    return uploaded;
+}
+
+/**
+ * Uploads files to a saved task that need not be open: dropped on its card, or
+ * queued while it was new. Joins whatever is on its way for that task, so there
+ * is one list of its files and no upload reports an older one.
+ * @param {string} taskId
+ * @param {Array} attachments - What the task holds now
+ * @param {Array<File>} files
+ * @param {{onChange: Function|null, onFail: Function}} opts - onChange(attachments)
+ *     after every file, onFail(file, error) for one that did not make it
+ */
+export async function uploadToTask(taskId, attachments, files, { onChange, onFail }) {
+    const own = busy.get(taskId)
+        || (ctx?.taskId === taskId ? ctx : createContext(taskId, attachments, onChange));
+    own.onChange ??= onChange;
+    await sendFiles(own, files, onFail);
 }
 
 /**
@@ -363,25 +377,40 @@ async function addFiles(files) {
         return;
     }
 
-    // Another task may be open before the last file is through: everything
-    // below belongs to the task the files were dropped on.
-    const own = ctx;
-    uploads.set(own.taskId, own);
-    own.uploading += accepted.length;
-    render();
+    await sendFiles(ctx, accepted, (file, error) => {
+        els.toaster.error(error.message || `Failed to attach "${file.name}"`);
+    });
+}
 
-    for (const file of accepted) {
+/**
+ * Uploads files to the task of one context, which need not be the open one:
+ * another task may be open before the last file is through.
+ * @param {Object} own - The context the files belong to
+ * @param {Array<File>} files
+ * @param {Function} onFail - Called with (file, error)
+ */
+async function sendFiles(own, files, onFail) {
+    busy.set(own.taskId, own);
+    own.uploading += files.length;
+    render(own);
+
+    for (const file of files) {
         try {
             own.attachments.push(await uploadAttachmentApi(own.taskId, file));
             notifyChange(own);
         } catch (error) {
-            els.toaster.error(error.message || `Failed to attach "${file.name}"`);
+            onFail(file, error);
         } finally {
             own.uploading -= 1;
         }
-        if (own.uploading === 0) uploads.delete(own.taskId);
-        render();
+        letGo(own);
+        render(own);
     }
+}
+
+/** Forgets a context once nothing of it is on its way any more. */
+function letGo(own) {
+    if (own.uploading === 0 && own.removing === 0) busy.delete(own.taskId);
 }
 
 /**
@@ -405,17 +434,20 @@ async function removeAttachment(attachmentId) {
     if (index === -1) return;
 
     const [removed] = own.attachments.splice(index, 1);
-    render();
+    busy.set(own.taskId, own);
+    own.removing += 1;
+    render(own);
 
     try {
         await deleteAttachmentApi(own.taskId, attachmentId);
-        notifyChange(own);
     } catch (error) {
         own.attachments.splice(index, 0, removed);
-        notifyChange(own);   // an upload may have reported the list without it
-        render();
         els.toaster.error(error.message || 'Failed to remove file');
     }
+    own.removing -= 1;
+    letGo(own);
+    notifyChange(own);   // after a failure too: an upload may have reported the list without it
+    render(own);
 }
 
 function notifyChange(own) {
@@ -485,9 +517,9 @@ async function openViewer(attachment) {
     els.attachmentModal.open();
 }
 
-/** Repaints the panel from the current context. */
-function render() {
-    if (!ctx || !els?.attachments) return;
+/** Draws the panel. Does nothing for a context that is not the open one. */
+function render(own = ctx) {
+    if (!ctx || own !== ctx || !els?.attachments) return;
 
     const total = ctx.attachments.length + ctx.pending.length;
     updateTabCount(total);

@@ -160,6 +160,19 @@ describe('dates on a server in another time zone', () => {
         }
     });
 
+    it('files a captured note that has no log', async () => {
+        const file = path.join(dataDir, 'demo', 'tasks.json');
+        const { id } = await board('POST', '/capture', { text: 'imported' });
+        const tasks = JSON.parse(fs.readFileSync(file, 'utf8'));
+        delete tasks.find(t => t.id === id).log;
+        fs.writeFileSync(file, JSON.stringify(tasks));
+        toolCalls = ({ tools }) => [[tools[0].function.name, { columnId: 'inprogress' }]];
+        const { classified, task } = await board('POST', `/tasks/${id}/classify`, {});
+        assert.strictEqual(classified, true);
+        assert.strictEqual(task.status, 'inprogress');
+        assert.match(task.log[0].action, /^Filed into 'In Progress'/);
+    });
+
     it('does the same for the assistant\'s staged tasks and proposals', async () => {
         const { id } = await board('POST', '/tasks', { title: 'Needs a date' });
         toolCalls = () => [

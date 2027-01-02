@@ -504,8 +504,9 @@ export function createTaskFormSubmitHandler(elements, renderColumn, renderAllCol
             // Deliberately after the card is on screen: the task is saved
             // either way, and a slow upload shouldn't hold up the board.
             if (pendingFiles.length > 0) {
-                newTask.attachments = await flushPendingAttachments(newTask.id, pendingFiles, elements);
-                updateTaskInState(newTask.id, { attachments: newTask.attachments });
+                await flushPendingAttachments(newTask.id, pendingFiles, elements, {
+                    onChange: (attachments) => updateTaskInState(newTask.id, { attachments })
+                });
                 renderColumn(defaultColumnId);
             }
         }

@@ -1,6 +1,6 @@
 # SPEC — Project Specification
 
-**Version:** 2.73.2
+**Version:** 2.73.3
 **Last Updated:** 2026-12-31
 
 ---
@@ -633,7 +633,7 @@ The board is a homepage and may stay open for days. Every `SNOOZE_CHECK_INTERVAL
 
 Files attached to tasks. Metadata lives on the task object (`attachments[]`), bytes live on disk.
 
-**Uploads to a saved task belong to the task the files were dropped on.** `attachments.js` keeps that context until the last file is through, also when the dialog is closed or shows another task; opening the same task again joins it.
+**Uploads and removals belong to the task they were started on.** `attachments.js` keeps that context until the last one is through, also when the dialog is closed or shows another task; opening the same task meanwhile joins it. Files dropped on a card or queued on a new task go the same way (`uploadToTask()`), so a task has one list of its files.
 
 **On Cloudflare there are none:** with no disk, the three attachment routes answer `501 { error }` (`requireAttachmentStore`). The app reads `features.attachments` (`SHARED_PARTS`) with its first request and hides the Files tab; a file dropped or pasted anyway gets a warning (`canAttach()` in `attachments.js`). `lib/attachments.js` returns a store with `available: false` whose tidy-up helpers do nothing; an R2-backed store would slot in at that branch.
 
