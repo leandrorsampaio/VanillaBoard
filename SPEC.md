@@ -1,6 +1,6 @@
 # SPEC — Project Specification
 
-**Version:** 2.73.1
+**Version:** 2.73.2
 **Last Updated:** 2026-12-31
 
 ---
@@ -39,7 +39,7 @@ This document describes the **current** state of the project. Always edit it to 
 **Never:** `confirm()`, `alert()`, `window.fn`, inline `onclick`/`onblur`, `console.log`.
 **Always:** `<modal-dialog>` for confirmations, `elements.toaster.*` for all user feedback, optimistic UI + rollback for every task operation.
 **Shared client code lives in** `constants.js`, `utils.js`, `state.js` — never duplicate across files.
-**Every component:** Shadow DOM, `static templateCache`, `disconnectedCallback` for any document-level listeners or timers.
+**Every component:** Shadow DOM, template through `loadTemplate()` (`utils.js`), `disconnectedCallback` for any document-level listeners or timers.
 
 ---
 
@@ -633,6 +633,8 @@ The board is a homepage and may stay open for days. Every `SNOOZE_CHECK_INTERVAL
 
 Files attached to tasks. Metadata lives on the task object (`attachments[]`), bytes live on disk.
 
+**Uploads to a saved task belong to the task the files were dropped on.** `attachments.js` keeps that context until the last file is through, also when the dialog is closed or shows another task; opening the same task again joins it.
+
 **On Cloudflare there are none:** with no disk, the three attachment routes answer `501 { error }` (`requireAttachmentStore`). The app reads `features.attachments` (`SHARED_PARTS`) with its first request and hides the Files tab; a file dropped or pasted anyway gets a warning (`canAttach()` in `attachments.js`). `lib/attachments.js` returns a store with `available: false` whose tidy-up helpers do nothing; an R2-backed store would slot in at that branch.
 
 **Where the bytes go:** `data/{alias}/attachments/{taskId}/{attachmentId}{ext}` — outside `public/`, so the static handler can never reach them; the only way out is the download route. Written tmp-then-rename with mode `0600`, matching the JSON storage driver. Attachments are files under either storage kind. The directory is gitignored (`data/*/attachments/`); back it up by copying `data/`.
@@ -684,7 +686,7 @@ Files attached to tasks. Metadata lives on the task object (`attachments[]`), by
 - Exactly one profile must have `isDefault: true`. Setting `isDefault: true` on one automatically clears all others.
 - Deleting the default profile transfers `isDefault` to the first remaining profile.
 - Profile `alias` is used as both the **data folder name** (`data/{alias}/`) and the **URL segment** (`/{alias}`).
-- localStorage keys are profile-scoped: `{alias}:checklistConfig`, `{alias}:recurrentTasksChecked`, `{alias}:showDailyChecklist`, `{alias}:showNotes`, `{alias}:snoozeVisibility`, `{alias}:deadlineThresholds`, `{alias}:theme`.
+- localStorage keys are profile-scoped: `{alias}:checklistConfig`, `{alias}:recurrentTasksChecked`, `{alias}:showDailyChecklist`, `{alias}:showNotes`, `{alias}:snoozeVisibility`, `{alias}:deadlineThresholds`, `{alias}:theme`. Checklist items are `{ id, text, url }` and ticks are stored by id; an item from before the ids counts its position as its id (`withChecklistIds()`), so its tick is still found.
 - Renaming the open profile changes its address, so the config page saves the notes first (and keeps the old name if that fails), renames, moves the localStorage keys (`moveProfileSettings`) and goes to the new address. Other tabs get a message with a button, never a reload: they may hold unsaved text.
 
 ### Saves from an old copy
@@ -1182,7 +1184,7 @@ Global one-line capture bar (`public/components/quick-capture/`). Present in `in
 ```html
 <archive-row></archive-row>
 ```
-- Shadow DOM, loads `archive-row.html` + `archive-row.css` via fetch (cached in `static templateCache`)
+- Shadow DOM, loads `archive-row.html` + `archive-row.css` through `loadTemplate()`
 - **JS API:** `setTask(task, { epicName, epicColor, categoryName, categoryIcon })` — sets data and renders
 - Expand/collapse: clicking anywhere on the row header toggles the detail panel (description, meta, reversed activity log). Restore button click does NOT toggle expand.
 - **Dispatches:** `restore-task` (bubbles+composed) → `{ detail: { taskId } }`
@@ -1193,7 +1195,7 @@ Global one-line capture bar (`public/components/quick-capture/`). Present in `in
 ```html
 <backlog-row></backlog-row>
 ```
-- Shadow DOM, loads `backlog-row.html` + `backlog-row.css` via fetch (cached in `static templateCache`)
+- Shadow DOM, loads `backlog-row.html` + `backlog-row.css` through `loadTemplate()`
 - **JS API:** `setTask(task, { epicName, epicColor, categoryName, categoryIcon })` — sets data and renders
 - Flat row (no expand): title, epic pill, category icon, created date, Edit + Promote buttons
 - **Dispatches** (bubble+composed, `detail: { taskId }`): `backlog-edit`, `backlog-promote`
@@ -1203,7 +1205,7 @@ Global one-line capture bar (`public/components/quick-capture/`). Present in `in
 ```html
 <ai-staged-row></ai-staged-row>
 ```
-- Shadow DOM, loads `ai-staged-row.html` + `ai-staged-row.css` via fetch (cached in `static templateCache`)
+- Shadow DOM, loads `ai-staged-row.html` + `ai-staged-row.css` through `loadTemplate()`
 - **JS API:** `setTask(task, { epicName, epicColor, categoryName, categoryIcon })` — sets data and renders
 - **Dispatches** (all bubble+composed, `detail: { taskId }`): `ai-edit`, `ai-clone`, `ai-promote-backlog`, `ai-promote-board`, `ai-delete`
 - Column widths match `<list-header>` via `--archive-col-*` CSS custom properties; `.aiPage` overrides `--archive-col-actions: 300px` for the 5-button action bar
@@ -1213,7 +1215,7 @@ Global one-line capture bar (`public/components/quick-capture/`). Present in `in
 ```html
 <report-row></report-row>
 ```
-- Shadow DOM, loads `report-row.html` + `report-row.css` via fetch (cached in `static templateCache`)
+- Shadow DOM, loads `report-row.html` + `report-row.css` through `loadTemplate()`
 - **JS API:** `setReport(report)` — sets report data and renders (title, generatedDate)
 - Clicking the row dispatches `view-report`; clicking the Delete button dispatches `delete-report`. The title is a `<button>`, so the keyboard can open the report too
 - **Dispatches** (all bubble+composed, `detail: { reportId }`): `view-report`, `delete-report`
@@ -1408,7 +1410,7 @@ Read these before writing any code. They capture every recurring mistake.
 - [ ] Rapid async operations use a lock (`isMoving` pattern)
 - [ ] New server-side duplications of client utils have the JSDoc "Source of truth" comment
 - [ ] CSS selectors target actual DOM elements, not Shadow DOM internals
-- [ ] New components cache templates in `static templateCache`
+- [ ] New components load their template with `loadTemplate()`
 
 ---
 
@@ -1536,26 +1538,20 @@ async function moveTask(...) {
 Every component must:
 1. Live in `/public/components/{name}/` with `.js` + `.html` + `.css` (or `.js`-only for inline components)
 2. Use Shadow DOM
-3. Cache templates with `static templateCache` to avoid repeated fetches
+3. Load its template with `loadTemplate(name)` (`utils.js`): fetched once for all instances, and tried again after a failed load
 4. Implement `disconnectedCallback()` to remove document-level listeners and clear timers
 
 ```javascript
-class MyComponent extends HTMLElement {
-    static templateCache = null;
+import { loadTemplate } from '../../js/utils.js';
 
+class MyComponent extends HTMLElement {
     constructor() {
         super();
         this._boundHandler = this._onKey.bind(this);
     }
 
     async connectedCallback() {
-        if (!MyComponent.templateCache) {
-            MyComponent.templateCache = await Promise.all([
-                fetch('/components/my-component/my-component.html').then(r => r.text()),
-                fetch('/components/my-component/my-component.css').then(r => r.text()),
-            ]);
-        }
-        const [html, css] = MyComponent.templateCache;
+        const [html, css] = await loadTemplate('my-component');
         // build shadow DOM...
         document.addEventListener('keydown', this._boundHandler);
     }
@@ -1631,7 +1627,7 @@ Three drivers keep the same documents and answer the same calls (`exists`, `read
 
 | Kind | Where | Notes |
 |------|-------|-------|
-| `json` (default) | One file per document, `data/{key}.json` | Hand-editable. Writes are tmp-then-rename; `{ private: true }` (only `ai-config`) makes the file `0600`. |
+| `json` (default) | One file per document, `data/{key}.json` | Hand-editable. Writes are tmp-then-rename; `{ private: true }` (only `ai-config`) makes the file `0600` from its first byte. |
 | `sqlite` | One row per document in `data/tracker.db` | Node's built-in `node:sqlite` — no dependency, but Node 22.13+ (prints an ExperimentalWarning on start). The whole database is `0600`. |
 | `durable` | One row per document in a Durable Object's SQLite storage | Cloudflare only, and the only kind there. Same `documents` table and SQL as `sqlite` (the `SQL` constant both share). A body over 2 Mi UTF-16 units (≤ 6 MiB, under the 8 MB row cap) continues in rows `{name}#0001`…, written in one `transactionSync` and never split inside a surrogate pair; `keys()` skips them, profile rename/delete carry them. |
 

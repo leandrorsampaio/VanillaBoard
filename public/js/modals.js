@@ -5,7 +5,7 @@
 
 import { DEFAULT_CATEGORY_ID, DEFAULT_TASK_TITLE, STORY_POINTS, STORY_POINT_LABELS, STORY_POINTS_INFINITE } from './constants.js';
 import { escapeHtml, formatRelativeTime, localDay, toDatetimeLocalValue } from './utils.js';
-import { tasks, editingTaskId, setEditingTaskId, createTasksSnapshot, restoreTasksFromSnapshot, replaceTask, generateTempId, removeTask, epics, setEpics, categories, setCategories, profiles, setProfiles, activeProfile, columns } from './state.js';
+import { tasks, editingTaskId, setEditingTaskId, createTasksSnapshot, restoreTasksFromSnapshot, replaceTask, generateTempId, removeTask, updateTaskInState, epics, setEpics, categories, setCategories, profiles, setProfiles, activeProfile, columns } from './state.js';
 import {
     openAttachmentsFor,
     takePendingFiles,
@@ -321,9 +321,10 @@ export function openEditModal(taskId, elements, onDelete, onSubmit, onClone, onS
     }
 
     // Uploads happen immediately here, so keep the task in state in step with
-    // what the panel just did — the card badge reads from it.
+    // what the panel just did — the card badge reads from it. By id: a save or a
+    // move during the upload puts another object in the state.
     openAttachmentsFor(taskId, task.attachments || [], {
-        onChange: (attachments) => { task.attachments = attachments; }
+        onChange: (attachments) => updateTaskInState(taskId, { attachments })
     });
 
     syncScheduleSummary(elements);

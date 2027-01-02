@@ -1,3 +1,5 @@
+import { loadTemplate } from '../../js/utils.js';
+
 /**
  * Toast Notification Component
  *
@@ -18,11 +20,6 @@
  *   toaster.show('Quick message', 'success', 2000);
  */
 class ToastNotification extends HTMLElement {
-    /** @type {Promise<[string, string]>|null} Cached templates Promise — store
-     * the Promise (not the resolved value) so concurrent connectedCallback()
-     * calls don't each trigger their own fetch. See SPEC Code Rule 7. */
-    static templateCache = null;
-
     constructor() {
         super();
         this.attachShadow({ mode: 'open' });
@@ -35,13 +32,7 @@ class ToastNotification extends HTMLElement {
     }
 
     async connectedCallback() {
-        if (!ToastNotification.templateCache) {
-            ToastNotification.templateCache = Promise.all([
-                fetch('/components/toast-notification/toast-notification.html').then(r => r.text()),
-                fetch('/components/toast-notification/toast-notification.css').then(r => r.text())
-            ]);
-        }
-        const [html, css] = await ToastNotification.templateCache;
+        const [html, css] = await loadTemplate('toast-notification');
 
         const style = document.createElement('style');
         style.textContent = css;

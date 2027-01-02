@@ -1,9 +1,6 @@
-class ModalDialog extends HTMLElement {
-    /** @type {Promise<[string, string]>|null} Cached templates Promise — store
-     * the Promise (not the resolved value) so concurrent connectedCallback()
-     * calls don't each trigger their own fetch. See SPEC Code Rule 7. */
-    static templateCache = null;
+import { loadTemplate } from '../../js/utils.js';
 
+class ModalDialog extends HTMLElement {
     /** @type {ModalDialog[]} Stack of currently-open modals. Escape and the
      * focus trap only act on the topmost entry, so a confirmation layered
      * over the task modal doesn't take both down with one keypress. */
@@ -20,13 +17,7 @@ class ModalDialog extends HTMLElement {
     }
 
     async connectedCallback() {
-        if (!ModalDialog.templateCache) {
-            ModalDialog.templateCache = Promise.all([
-                fetch('/components/modal-dialog/modal-dialog.html').then(response => response.text()),
-                fetch('/components/modal-dialog/modal-dialog.css').then(response => response.text())
-            ]);
-        }
-        const [html, css] = await ModalDialog.templateCache;
+        const [html, css] = await loadTemplate('modal-dialog');
 
         const style = document.createElement('style');
         style.textContent = css;

@@ -1,3 +1,5 @@
+import { loadTemplate } from '../../js/utils.js';
+
 /**
  * ai-staged-row — Flat row for AI-staged task proposals.
  *
@@ -12,9 +14,6 @@
  *   ai-delete
  */
 class AiStagedRow extends HTMLElement {
-    /** @type {Promise<[string, string]>|null} Cached fetch Promise for [html, css] */
-    static templateCache = null;
-
     constructor() {
         super();
         this.attachShadow({ mode: 'open' });
@@ -23,13 +22,7 @@ class AiStagedRow extends HTMLElement {
     }
 
     async connectedCallback() {
-        if (!AiStagedRow.templateCache) {
-            AiStagedRow.templateCache = Promise.all([
-                fetch('/components/ai-staged-row/ai-staged-row.html').then(r => r.text()),
-                fetch('/components/ai-staged-row/ai-staged-row.css').then(r => r.text())
-            ]);
-        }
-        const [html, css] = await AiStagedRow.templateCache;
+        const [html, css] = await loadTemplate('ai-staged-row');
 
         const style = document.createElement('style');
         style.textContent = css;

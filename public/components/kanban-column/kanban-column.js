@@ -1,9 +1,6 @@
-class KanbanColumn extends HTMLElement {
-    /** @type {Promise<[string, string]>|null} Cached templates Promise — store
-     * the Promise (not the resolved value) so concurrent connectedCallback()
-     * calls don't each trigger their own fetch. See SPEC Code Rule 7. */
-    static templateCache = null;
+import { loadTemplate } from '../../js/utils.js';
 
+class KanbanColumn extends HTMLElement {
     constructor() {
         super();
         this.attachShadow({ mode: 'open' });
@@ -15,13 +12,7 @@ class KanbanColumn extends HTMLElement {
     }
 
     async connectedCallback() {
-        if (!KanbanColumn.templateCache) {
-            KanbanColumn.templateCache = Promise.all([
-                fetch('/components/kanban-column/kanban-column.html').then(response => response.text()),
-                fetch('/components/kanban-column/kanban-column.css').then(response => response.text())
-            ]);
-        }
-        const [html, css] = await KanbanColumn.templateCache;
+        const [html, css] = await loadTemplate('kanban-column');
 
         const style = document.createElement('style');
         style.textContent = css;

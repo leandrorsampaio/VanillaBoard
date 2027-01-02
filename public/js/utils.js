@@ -6,7 +6,49 @@
  * If you modify getWeekNumber or toCamelCase here, also update server.js.
  */
 
-import { THEMES, AUTO_THEME_LIGHT, AUTO_THEME_DARK, TEXT_ATTACHMENT_EXTENSIONS, INLINE_ATTACHMENT_MIMES } from './constants.js';
+import { THEMES, AUTO_THEME_LIGHT, AUTO_THEME_DARK, TEXT_ATTACHMENT_EXTENSIONS, INLINE_ATTACHMENT_MIMES, TEMPLATE_RETRY_DELAY_MS, TEMPLATE_RETRY_MAX_MS } from './constants.js';
+
+/** @type {Map<string, Promise<[string, string]>>} One load per component, shared by all its instances */
+const templates = new Map();
+
+/**
+ * Loads a component's HTML and CSS, once for all its instances. A failed load
+ * is tried again until it works, so a moment without connection does not leave
+ * the component empty until the page is reloaded.
+ * @param {string} name - Folder and file name in /components
+ * @returns {Promise<[string, string]>} HTML and CSS; never rejects
+ */
+export function loadTemplate(name) {
+    if (!templates.has(name)) templates.set(name, fetchTemplate(name));
+    return templates.get(name);
+}
+
+async function fetchTemplate(name) {
+    const load = async (type) => {
+        const response = await fetch(`/components/${name}/${name}.${type}`);
+        if (!response.ok) throw new Error(`${name}.${type} answered ${response.status}`);
+        return response.text();
+    };
+    for (let wait = TEMPLATE_RETRY_DELAY_MS; ; wait = Math.min(wait * 2, TEMPLATE_RETRY_MAX_MS)) {
+        try {
+            return await Promise.all([load('html'), load('css')]);
+        } catch (error) {
+            console.error('Error loading a component, trying again:', error);
+            await new Promise(resolve => setTimeout(resolve, wait));
+        }
+    }
+}
+
+/**
+ * Gives every checklist item an id, so a tick belongs to its item and not to
+ * its place in the list. An item saved before there were ids gets its position,
+ * which is what its tick was stored under.
+ * @param {Array<{id?: string, text: string, url?: string}>} items
+ * @returns {Array<{id: string, text: string, url?: string}>}
+ */
+export function withChecklistIds(items) {
+    return items.map((item, index) => ({ ...item, id: item.id ?? String(index) }));
+}
 
 /**
  * Escapes HTML special characters to prevent XSS attacks.

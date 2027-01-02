@@ -1,9 +1,6 @@
-class CustomButton extends HTMLElement {
-    /** @type {Promise<[string, string]>|null} Cached templates Promise — store
-     * the Promise (not the resolved value) so concurrent connectedCallback()
-     * calls don't each trigger their own fetch. See SPEC Code Rule 7. */
-    static templateCache = null;
+import { loadTemplate } from '../../js/utils.js';
 
+class CustomButton extends HTMLElement {
     constructor() {
         super();
         // delegatesFocus: host.focus() forwards to the inner <button>, so the
@@ -16,13 +13,7 @@ class CustomButton extends HTMLElement {
     }
 
     async connectedCallback() {
-        if (!CustomButton.templateCache) {
-            CustomButton.templateCache = Promise.all([
-                fetch('/components/button/button.html').then(response => response.text()),
-                fetch('/components/button/button.css').then(response => response.text())
-            ]);
-        }
-        const [html, css] = await CustomButton.templateCache;
+        const [html, css] = await loadTemplate('button');
 
         const style = document.createElement('style');
         style.textContent = css;

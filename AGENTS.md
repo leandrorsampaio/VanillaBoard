@@ -8,7 +8,7 @@
 
 A self-hosted personal kanban tracker. Runs locally as a browser homepage. Vanilla JS + Web Components (Shadow DOM) + Node (built-in `http` module, no Express). **No framework, no build step, no bundler, zero npm dependencies.** Edit a file, refresh the page.
 
-- **Current version:** 2.73.1
+- **Current version:** 2.73.2
 - `lib/` — the layers lifted out of `server.js`, each a factory taking its dependencies so nothing requires `server.js` back: `storage.js` (where documents live: JSON files by default, or SQLite via built-in `node:sqlite`; chosen in `data/install.json`, switched with `node server.js --migrate-storage <json|sqlite>`; on Cloudflare, a Durable Object), `access.js` (the Cloudflare Access token check), `backup.js` (the whole install as one JSON file and back: `GET`/`POST /api/backup`), `attachments.js` (bytes and paths), `ai-schemas.js` (tool shapes), `ai-prompts.js` (what the model is told; pure), `ai-providers.js` (the only code that knows a wire format), `ai-validators.js` (what comes back, treated as untrusted). See SPEC.md § Module layout. (see [CHANGELOG.md](CHANGELOG.md))
 - **Today's date for this session:** check the user's environment header
 - **AI apps (MCP):** `node mcp.js` lets an AI app use the board over stdio (`lib/mcp-protocol.js`, `lib/mcp-tools.js`), at the access level set in Config → General. See SPEC.md § AI apps (MCP).
@@ -81,7 +81,7 @@ These are the ones that get violated most often. Full list in [SPEC.md § Code R
 4. **BEM camelCase**: `.blockName__elementName`, `.--modifierName`, `.js-hookName`. No IDs in HTML.
 5. **Optimistic UI with rollback** for every task CRUD. Snapshot → mutate → API → rollback on error.
 6. **`disconnectedCallback`** on any component that adds document-level listeners or timers. Use a stored bound reference for `addEventListener` / `removeEventListener`.
-7. **Template caching** in Web Components: store the **Promise** (`static templateCache = Promise.all([fetch(html), fetch(css)])`), not the resolved value. Otherwise N component instances trigger N parallel fetches on cold start.
+7. **Component templates** load through `loadTemplate(name)` in `public/js/utils.js`, never with a `fetch` of their own: one load for all instances, tried again when it fails.
 8. **Shared client utilities** belong in `public/js/utils.js`. Shared constants in `public/js/constants.js`. Never copy across modules.
 9. **Server/client duplications** (e.g., `getWeekNumber`, `toCamelCase` copied into `server.js` because Node can't import ES modules from `public/`) must carry the JSDoc comment: `Source of truth: /public/js/<file>.js`.
 10. **Map lookups in loops.** When iterating one list and looking up items from another inside the loop, build a `Map` first. No `.find()` per iteration.

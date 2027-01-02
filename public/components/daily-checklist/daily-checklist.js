@@ -1,12 +1,7 @@
 import { DEFAULT_CHECKLIST_ITEMS, CHECKLIST_RESET_HOUR } from '../../js/constants.js';
-import { escapeHtml } from '../../js/utils.js';
+import { escapeHtml, loadTemplate, withChecklistIds } from '../../js/utils.js';
 
 class DailyChecklist extends HTMLElement {
-    /** @type {Promise<[string, string]>|null} Cached templates Promise — store
-     * the Promise (not the resolved value) so concurrent connectedCallback()
-     * calls don't each trigger their own fetch. See SPEC Code Rule 7. */
-    static templateCache = null;
-
     constructor() {
         super();
         this.attachShadow({ mode: 'open' });
@@ -14,13 +9,7 @@ class DailyChecklist extends HTMLElement {
     }
 
     async connectedCallback() {
-        if (!DailyChecklist.templateCache) {
-            DailyChecklist.templateCache = Promise.all([
-                fetch('/components/daily-checklist/daily-checklist.html').then(response => response.text()),
-                fetch('/components/daily-checklist/daily-checklist.css').then(response => response.text())
-            ]);
-        }
-        const [html, css] = await DailyChecklist.templateCache;
+        const [html, css] = await loadTemplate('daily-checklist');
 
         const style = document.createElement('style');
         style.textContent = css;
@@ -55,6 +44,7 @@ class DailyChecklist extends HTMLElement {
         } else {
             this.recurrentTasks = [...DEFAULT_CHECKLIST_ITEMS];
         }
+        this.recurrentTasks = withChecklistIds(this.recurrentTasks);
     }
 
     getRecurrentTasksState() {
@@ -76,16 +66,16 @@ class DailyChecklist extends HTMLElement {
         this.checkDailyReset();
         const checkedItems = this.getRecurrentTasksState();
         Array.from(this.listElement.children).forEach((li, index) => {
-            const isChecked = Boolean(checkedItems[index]);
+            const isChecked = Boolean(checkedItems[this.recurrentTasks[index].id]);
             li.querySelector('input').checked = isChecked;
             li.classList.toggle('--checked', isChecked);
         });
     }
 
-    toggleRecurrentTask(index, checked) {
+    toggleRecurrentTask(id, checked) {
         this.checkDailyReset();   // or the next reset would take this tick with yesterday's
         const state = this.getRecurrentTasksState();
-        state[index] = checked;
+        state[id] = checked;
         localStorage.setItem(this.storagePrefix + 'recurrentTasksChecked', JSON.stringify(state));
         this.refresh();
     }
@@ -120,10 +110,10 @@ class DailyChecklist extends HTMLElement {
         this.listElement.innerHTML = '';
         const checkedItems = this.getRecurrentTasksState();
 
-        this.recurrentTasks.forEach((task, index) => {
+        this.recurrentTasks.forEach((task) => {
             const li = document.createElement('li');
             li.className = 'dailyChecklist__item';
-            const isChecked = checkedItems[index];
+            const isChecked = checkedItems[task.id];
             if (isChecked) li.classList.add('--checked');
 
             // Only http(s) URLs render as links — escapeHtml prevents attribute
@@ -138,11 +128,11 @@ class DailyChecklist extends HTMLElement {
             `;
 
             li.querySelector('input').addEventListener('change', (e) => {
-                this.toggleRecurrentTask(index, e.target.checked);
+                this.toggleRecurrentTask(task.id, e.target.checked);
             });
 
             li.querySelector('.dailyChecklist__text').addEventListener('click', () => {
-                this.toggleRecurrentTask(index, !li.querySelector('input').checked);
+                this.toggleRecurrentTask(task.id, !li.querySelector('input').checked);
             });
 
             this.listElement.appendChild(li);

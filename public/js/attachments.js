@@ -26,6 +26,10 @@ import { attachmentUrl, uploadAttachmentApi, deleteAttachmentApi } from './api.j
  */
 let ctx = null;
 
+/** Contexts with files still on their way, by task id. An upload goes on after
+ * its dialog closes, and a dialog opened again on that task joins it. */
+const uploads = new Map();
+
 /** The context of the dialog closed last, for `restorePendingFiles()`. */
 let lastCtx = null;
 
@@ -173,7 +177,8 @@ export function canAttach() {
  */
 export function openAttachmentsFor(taskId, attachments = [], { onChange = null } = {}) {
     releasePreviewUrls();
-    ctx = {
+    const running = uploads.get(taskId);
+    ctx = running ? Object.assign(running, { onChange }) : {
         taskId,
         attachments: Array.isArray(attachments) ? [...attachments] : [],
         pending: [],
@@ -358,23 +363,25 @@ async function addFiles(files) {
         return;
     }
 
-    ctx.uploading += accepted.length;
+    // Another task may be open before the last file is through: everything
+    // below belongs to the task the files were dropped on.
+    const own = ctx;
+    uploads.set(own.taskId, own);
+    own.uploading += accepted.length;
     render();
 
     for (const file of accepted) {
         try {
-            const attachment = await uploadAttachmentApi(ctx.taskId, file);
-            // The modal may have moved on to another task mid-upload; only
-            // apply the result if it still belongs to the open one.
-            if (ctx) ctx.attachments.push(attachment);
+            own.attachments.push(await uploadAttachmentApi(own.taskId, file));
+            notifyChange(own);
         } catch (error) {
             els.toaster.error(error.message || `Failed to attach "${file.name}"`);
         } finally {
-            if (ctx) ctx.uploading -= 1;
+            own.uploading -= 1;
         }
-        if (ctx) render();
+        if (own.uploading === 0) uploads.delete(own.taskId);
+        render();
     }
-    notifyChange();
 }
 
 /**
@@ -393,24 +400,26 @@ async function removeAttachment(attachmentId) {
         return;
     }
 
-    const index = ctx.attachments.findIndex(a => a.id === attachmentId);
+    const own = ctx;   // another task may be open when the answer comes
+    const index = own.attachments.findIndex(a => a.id === attachmentId);
     if (index === -1) return;
 
-    const [removed] = ctx.attachments.splice(index, 1);
+    const [removed] = own.attachments.splice(index, 1);
     render();
 
     try {
-        await deleteAttachmentApi(ctx.taskId, attachmentId);
-        notifyChange();
+        await deleteAttachmentApi(own.taskId, attachmentId);
+        notifyChange(own);
     } catch (error) {
-        ctx.attachments.splice(index, 0, removed);
+        own.attachments.splice(index, 0, removed);
+        notifyChange(own);   // an upload may have reported the list without it
         render();
         els.toaster.error(error.message || 'Failed to remove file');
     }
 }
 
-function notifyChange() {
-    ctx?.onChange?.([...ctx.attachments]);
+function notifyChange(own) {
+    own.onChange?.([...own.attachments]);
 }
 
 function handlePanelClick(e) {

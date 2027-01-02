@@ -31,14 +31,9 @@
  */
 
 import * as chat from '../../js/assistant-chat.js';
-import { escapeHtml, renderInlineMarkdown } from '../../js/utils.js';
+import { escapeHtml, renderInlineMarkdown, loadTemplate } from '../../js/utils.js';
 
 class AssistantDock extends HTMLElement {
-    /** @type {Promise<[string, string]>|null} Cached templates Promise — store
-     * the Promise (not the resolved value) so concurrent connectedCallback()
-     * calls don't each trigger their own fetch. See SPEC Code Rule 7. */
-    static templateCache = null;
-
     constructor() {
         super();
         this.attachShadow({ mode: 'open' });
@@ -53,13 +48,7 @@ class AssistantDock extends HTMLElement {
     }
 
     async connectedCallback() {
-        if (!AssistantDock.templateCache) {
-            AssistantDock.templateCache = Promise.all([
-                fetch('/components/assistant-dock/assistant-dock.html').then(r => r.text()),
-                fetch('/components/assistant-dock/assistant-dock.css').then(r => r.text())
-            ]);
-        }
-        const [html, css] = await AssistantDock.templateCache;
+        const [html, css] = await loadTemplate('assistant-dock');
 
         const style = document.createElement('style');
         style.textContent = css;

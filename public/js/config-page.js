@@ -8,7 +8,7 @@ import {
     DEFAULT_CATEGORY_ID, DEFAULT_CHECKLIST_ITEMS,
     DEFAULT_DEADLINE_URGENT_HOURS, DEFAULT_DEADLINE_WARNING_HOURS, THEMES, DEFAULT_PORT
 } from './constants.js';
-import { escapeHtml, toCamelCase, getStoredTheme, setStoredTheme, moveProfileSettings } from './utils.js';
+import { escapeHtml, toCamelCase, getStoredTheme, setStoredTheme, moveProfileSettings, withChecklistIds } from './utils.js';
 import { openMarkdownModal } from './modals.js';
 import {
     columns, setColumns, epics, setEpics, categories, setCategories, tasks,
@@ -1152,6 +1152,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
     let checklistItems;
     try { checklistItems = stored ? JSON.parse(stored) : [...DEFAULT_CHECKLIST_ITEMS]; }
     catch { checklistItems = [...DEFAULT_CHECKLIST_ITEMS]; }
+    checklistItems = withChecklistIds(checklistItems);
 
     function renderChecklist() {
         checklistItemsEl.innerHTML = checklistItems.map((item, i) => `
@@ -1171,7 +1172,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
     }
 
     checklistAddBtn.addEventListener('click', () => {
-        checklistItems.push({ text: '', url: '' });
+        checklistItems.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), text: '', url: '' });
         renderChecklist();
         const inputs = checklistItemsEl.querySelectorAll('.checklistEditor__textInput');
         if (inputs.length > 0) inputs[inputs.length - 1].focus();
@@ -1182,7 +1183,7 @@ export async function initConfigPage(pageViewEl, { elements }) {
         checklistItemsEl.querySelectorAll('.checklistEditor__row').forEach(row => {
             const text = row.querySelector('.checklistEditor__textInput').value.trim();
             const url  = row.querySelector('.checklistEditor__urlInput').value.trim();
-            if (text) items.push({ text, url });
+            if (text) items.push({ id: checklistItems[row.dataset.index].id, text, url });
         });
         localStorage.setItem(`${alias}:checklistConfig`, JSON.stringify(items));
         checklistItems = items;

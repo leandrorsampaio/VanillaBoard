@@ -8,10 +8,9 @@
  *   alias  — profile alias, used to build href values on nav links
  *   page   — active page name ('board'|'dashboard'|'backlog'|'archive'|'reports'|'ai'|'config')
  */
-import { getStoredTheme, setStoredTheme, applyTheme, getThemeAppearance, defaultThemeFor } from '../../js/utils.js';
+import { getStoredTheme, setStoredTheme, applyTheme, getThemeAppearance, defaultThemeFor, loadTemplate } from '../../js/utils.js';
 
 class NavSidebar extends HTMLElement {
-    static templateCache = null;
     static observedAttributes = ['alias', 'page'];
 
     constructor() {
@@ -24,14 +23,7 @@ class NavSidebar extends HTMLElement {
     }
 
     async connectedCallback() {
-        if (!NavSidebar.templateCache) {
-            NavSidebar.templateCache = Promise.all([
-                fetch('/components/nav-sidebar/nav-sidebar.html').then(r => r.text()),
-                fetch('/components/nav-sidebar/nav-sidebar.css').then(r => r.text()),
-            ]);
-        }
-
-        const [html, css] = await NavSidebar.templateCache;
+        const [html, css] = await loadTemplate('nav-sidebar');
         this.shadowRoot.innerHTML = `<style>${css}</style>${html}`;
         this._init();
     }

@@ -1,6 +1,6 @@
 {
   "name": "vanilla-board",
-  "version": "2.73.1",
+  "version": "2.73.2",
   "description": "A local web-based task management tool with kanban board",
   "main": "server.js",
   "scripts": {

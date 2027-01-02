@@ -1,3 +1,5 @@
+import { loadTemplate } from '../../js/utils.js';
+
 /**
  * report-row — Flat row for reports on the Reports page.
  *
@@ -9,9 +11,6 @@
  *   delete-report (bubbles, composed) — { detail: { reportId } }
  */
 class ReportRow extends HTMLElement {
-    /** @type {Promise<[string, string]>|null} Cached fetch Promise for [html, css] */
-    static templateCache = null;
-
     constructor() {
         super();
         this.attachShadow({ mode: 'open' });
@@ -19,13 +18,7 @@ class ReportRow extends HTMLElement {
     }
 
     async connectedCallback() {
-        if (!ReportRow.templateCache) {
-            ReportRow.templateCache = Promise.all([
-                fetch('/components/report-row/report-row.html').then(r => r.text()),
-                fetch('/components/report-row/report-row.css').then(r => r.text())
-            ]);
-        }
-        const [html, css] = await ReportRow.templateCache;
+        const [html, css] = await loadTemplate('report-row');
 
         const style = document.createElement('style');
         style.textContent = css;

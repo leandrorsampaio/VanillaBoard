@@ -1,5 +1,6 @@
 import { reportMissingProfile } from '../../js/api.js';
 import { DEBOUNCE_DELAY_MS, NOTES_RETRY_DELAY_MS } from '../../js/constants.js';
+import { loadTemplate } from '../../js/utils.js';
 
 /**
  * notes-widget — one text per profile, saved while typing.
@@ -12,9 +13,6 @@ import { DEBOUNCE_DELAY_MS, NOTES_RETRY_DELAY_MS } from '../../js/constants.js';
  *   flush() — saves what is typed; resolves to false when that did not work
  */
 class NotesWidget extends HTMLElement {
-    /** @type {Promise<[string, string]>|null} Cached templates Promise — see SPEC Code Rule 7 */
-    static templateCache = null;
-
     constructor() {
         super();
         this.attachShadow({ mode: 'open' });
@@ -44,13 +42,8 @@ class NotesWidget extends HTMLElement {
     }
 
     async connectedCallback() {
-        if (!NotesWidget.templateCache) {
-            NotesWidget.templateCache = Promise.all([
-                fetch('/components/notes-widget/notes-widget.html').then(response => response.text()),
-                fetch('/components/notes-widget/notes-widget.css').then(response => response.text())
-            ]);
-        }
-        const [html, css] = await NotesWidget.templateCache;
+        const [html, css] = await loadTemplate('notes-widget');
+        if (!this.isConnected) return;   // removed while it was loading
 
         const style = document.createElement('style');
         style.textContent = css;
@@ -107,7 +100,7 @@ class NotesWidget extends HTMLElement {
 
     /** Whether the box holds words the server does not have. */
     hasUnsaved() {
-        return !this.notesTextarea.disabled && this.notesTextarea.value !== this.notes.content;
+        return Boolean(this.notesTextarea) && !this.notesTextarea.disabled && this.notesTextarea.value !== this.notes.content;
     }
 
     /** Loads the notes again, unless something typed here is not saved yet. */
@@ -137,7 +130,7 @@ class NotesWidget extends HTMLElement {
      * @returns {Promise<void>|null}
      */
     saveNotes({ leaving = false } = {}) {
-        if (this.notesTextarea.disabled || this.otherText !== null) return null;
+        if (!this.notesTextarea || this.notesTextarea.disabled || this.otherText !== null) return null;
         if (this.sending !== null && !leaving) return this.saving;
 
         const content = this.notesTextarea.value;

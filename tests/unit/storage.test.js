@@ -188,6 +188,17 @@ describe('json driver — on disk', () => {
         assert.strictEqual(mode, 0o600);
     });
 
+    it('never has a private document readable by others, not even while writing', async (t) => {
+        const modes = [];
+        const writeFile = fs.promises.writeFile;
+        t.mock.method(fs.promises, 'writeFile', async (file, ...rest) => {
+            await writeFile(file, ...rest);
+            modes.push(fs.statSync(file).mode & 0o077);
+        });
+        await driver.write('ai-config', { configs: [{ apiKey: 'secret' }] }, { private: true });
+        assert.deepStrictEqual(modes, [0]);
+    });
+
     it('removes the profile directory with its documents and stray temp files', async () => {
         await driver.write('gone/tasks', []);
         fs.writeFileSync(path.join(dataDir, 'gone', 'tasks.json.123.456.tmp'), '[');

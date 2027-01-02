@@ -22,6 +22,10 @@ export const DEBOUNCE_DELAY_MS = 500;
 /** How long the notes wait before trying a failed load or save again */
 export const NOTES_RETRY_DELAY_MS = 10000;
 
+/** First wait before loading a component's template again; it doubles up to the maximum */
+export const TEMPLATE_RETRY_DELAY_MS = 2000;
+export const TEMPLATE_RETRY_MAX_MS = 60000;
+
 // ===========================================
 // Data Constants
 // ===========================================

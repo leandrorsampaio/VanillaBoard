@@ -8,12 +8,9 @@
  *   backlog-edit    (bubbles, composed) — { detail: { taskId } }
  *   backlog-promote (bubbles, composed) — { detail: { taskId } }
  */
-import { toDate } from '../../js/utils.js';
+import { toDate, loadTemplate } from '../../js/utils.js';
 
 class BacklogRow extends HTMLElement {
-    /** @type {Promise<[string, string]>|null} Cached fetch Promise for [html, css] */
-    static templateCache = null;
-
     constructor() {
         super();
         this.attachShadow({ mode: 'open' });
@@ -22,13 +19,7 @@ class BacklogRow extends HTMLElement {
     }
 
     async connectedCallback() {
-        if (!BacklogRow.templateCache) {
-            BacklogRow.templateCache = Promise.all([
-                fetch('/components/backlog-row/backlog-row.html').then(r => r.text()),
-                fetch('/components/backlog-row/backlog-row.css').then(r => r.text())
-            ]);
-        }
-        const [html, css] = await BacklogRow.templateCache;
+        const [html, css] = await loadTemplate('backlog-row');
 
         const style = document.createElement('style');
         style.textContent = css;

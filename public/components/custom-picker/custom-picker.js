@@ -25,8 +25,6 @@
  */
 
 class CustomPicker extends HTMLElement {
-    static templateCache = null;
-
     constructor() {
         super();
         // delegatesFocus: host.focus() forwards to the trigger button, so the

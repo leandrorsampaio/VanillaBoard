@@ -1,22 +1,13 @@
-class TaskCard extends HTMLElement {
-    /** @type {Promise<[string, string]>|null} Cached templates Promise — store
-     * the Promise (not the resolved value) so concurrent connectedCallback()
-     * calls don't each trigger their own fetch. See SPEC Code Rule 7. */
-    static templateCache = null;
+import { loadTemplate } from '../../js/utils.js';
 
+class TaskCard extends HTMLElement {
     constructor() {
         super();
         this.attachShadow({ mode: 'open' });
     }
 
     async connectedCallback() {
-        if (!TaskCard.templateCache) {
-            TaskCard.templateCache = Promise.all([
-                fetch('/components/task-card/task-card.html').then(response => response.text()),
-                fetch('/components/task-card/task-card.css').then(response => response.text())
-            ]);
-        }
-        const [html, css] = await TaskCard.templateCache;
+        const [html, css] = await loadTemplate('task-card');
 
         const style = document.createElement('style');
         style.textContent = css;

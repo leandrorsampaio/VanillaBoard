@@ -1,3 +1,5 @@
+import { loadTemplate } from '../../js/utils.js';
+
 /**
  * quick-capture — a one-line capture bar for notes taken in passing.
  *
@@ -21,11 +23,6 @@
  * The component owns no network calls; app.js decides what a capture means.
  */
 class QuickCapture extends HTMLElement {
-    /** @type {Promise<[string, string]>|null} Cached templates Promise — store
-     * the Promise (not the resolved value) so concurrent connectedCallback()
-     * calls don't each trigger their own fetch. See SPEC Code Rule 7. */
-    static templateCache = null;
-
     constructor() {
         super();
         this.attachShadow({ mode: 'open' });
@@ -38,13 +35,7 @@ class QuickCapture extends HTMLElement {
     }
 
     async connectedCallback() {
-        if (!QuickCapture.templateCache) {
-            QuickCapture.templateCache = Promise.all([
-                fetch('/components/quick-capture/quick-capture.html').then(r => r.text()),
-                fetch('/components/quick-capture/quick-capture.css').then(r => r.text())
-            ]);
-        }
-        const [html, css] = await QuickCapture.templateCache;
+        const [html, css] = await loadTemplate('quick-capture');
 
         const style = document.createElement('style');
         style.textContent = css;

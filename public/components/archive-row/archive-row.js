@@ -9,12 +9,9 @@
  */
 import { attachmentUrl } from '../../js/api.js';
 import { getCompletedDate } from '../../js/archive-page.js';
-import { formatBytes, localDay, toDate } from '../../js/utils.js';
+import { formatBytes, localDay, toDate, loadTemplate } from '../../js/utils.js';
 
 class ArchiveRow extends HTMLElement {
-    /** @type {[string, string]|null} Cached [html, css] templates */
-    static templateCache = null;
-
     constructor() {
         super();
         this.attachShadow({ mode: 'open' });
@@ -24,13 +21,7 @@ class ArchiveRow extends HTMLElement {
     }
 
     async connectedCallback() {
-        if (!ArchiveRow.templateCache) {
-            ArchiveRow.templateCache = Promise.all([
-                fetch('/components/archive-row/archive-row.html').then(r => r.text()),
-                fetch('/components/archive-row/archive-row.css').then(r => r.text())
-            ]);
-        }
-        const [html, css] = await ArchiveRow.templateCache;
+        const [html, css] = await loadTemplate('archive-row');
 
         const style = document.createElement('style');
         style.textContent = css;
